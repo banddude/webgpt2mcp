@@ -151,7 +151,7 @@ export async function navigateExactChatVerified(page, conversationUrl, deps = {}
     const waitForComposer = deps.waitForComposer || (async () => {});
     const log = deps.logger || null;
     const attempts = deps.attempts || 2;
-    const gateTimeoutMs = deps.gateTimeoutMs ?? 5000;
+    const gateTimeoutMs = deps.gateTimeoutMs ?? 10000;
 
     const reference = parseChatGptConversationReference(conversationUrl);
     const targetConversationId = reference?.id || null;
@@ -204,11 +204,14 @@ export async function navigateExactChatVerified(page, conversationUrl, deps = {}
     log?.info?.(`resolved ${targetConversationId} -> ${resolution.url}; navigating (page was at ${page.url()})`);
 
     let lastError = null;
+    let lastGate = null;
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
         try {
-            if (page.url() !== resolution.url) {
-                await goto(page, resolution.url);
-            }
+            // Always navigate/reload here: the initial composer-target gate already
+            // failed (or a previous attempt failed), so skipping goto when page.url()
+            // matches resolution.url leaves a stale/unrendered conversation tab stuck
+            // in place (issue #39).
+            await goto(page, resolution.url);
             await dismissDialog(page);
             await waitForComposer(page);
             const gate = await waitForVerifiedComposerTarget(page, targetConversationId, { timeoutMs: gateTimeoutMs });
@@ -216,7 +219,8 @@ export async function navigateExactChatVerified(page, conversationUrl, deps = {}
             if (gate.ok) {
                 return { ok: true, ready: true, actualUrl: page.url(), resolvedUrl: resolution.url, threadMessages: gate.threadMessages };
             }
-            lastError = new Error(`conversation_navigation_mismatch:${page.url()}`);
+            lastGate = gate;
+            lastError = new Error(`conversation_navigation_mismatch:${gate.reason || 'unknown'}:${page.url()}`);
         } catch (error) {
             lastError = error;
             log?.info?.(`candidate ${resolution.url} (attempt ${attempt}) threw: ${error?.message || error}`);
@@ -229,6 +233,8 @@ export async function navigateExactChatVerified(page, conversationUrl, deps = {}
         ready: false,
         lastError,
         error: 'conversation_navigation_mismatch',
+        gateReason: lastGate?.reason || null,
+        threadMessages: lastGate?.threadMessages ?? null,
         resolvedUrl: resolution.url,
         actualUrl: page.url(),
     };
