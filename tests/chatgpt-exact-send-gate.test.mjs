@@ -274,6 +274,63 @@ test('arrival on the target URL with an EMPTY thread (fresh chat under the old U
     assert.ok(state.gotoCalls.length >= 1);
 });
 
+test('page already on the resolved target URL with an unrendered thread reloads via goto instead of skipping navigation (issue #39)', async () => {
+    let rendered = false;
+    const { page, state } = createFakePage({
+        startUrl: PLAIN_CONVERSATION_URL,
+        threadMessages: () => (rendered ? 3 : 0),
+        gotoBehavior: (url) => {
+            rendered = true;
+            return url;
+        },
+    });
+    const nav = await navigateExactChatVerified(page, CONV_ID, depsFor({}, {
+        resolve: async () => ({ ok: true, url: PLAIN_CONVERSATION_URL }),
+        gateTimeoutMs: 60,
+    }));
+    assert.equal(nav.ok, true);
+    assert.equal(nav.actualUrl, PLAIN_CONVERSATION_URL);
+    assert.equal(nav.threadMessages, 3);
+    assert.deepEqual(state.gotoCalls, [PLAIN_CONVERSATION_URL]);
+});
+
+test('retry attempt reloads via goto when attempt 1 lands on the resolved URL with an empty thread (issue #39)', async () => {
+    let gotoCount = 0;
+    const { page, state } = createFakePage({
+        startUrl: 'https://chatgpt.com/',
+        threadMessages: () => (gotoCount >= 2 ? 2 : 0),
+        gotoBehavior: (url) => {
+            gotoCount += 1;
+            return url;
+        },
+    });
+    const nav = await navigateExactChatVerified(page, CONV_ID, depsFor({}, {
+        resolve: async () => ({ ok: true, url: PLAIN_CONVERSATION_URL }),
+        gateTimeoutMs: 60,
+    }));
+    assert.equal(nav.ok, true);
+    assert.equal(nav.actualUrl, PLAIN_CONVERSATION_URL);
+    assert.equal(nav.threadMessages, 2);
+    assert.deepEqual(state.gotoCalls, [PLAIN_CONVERSATION_URL, PLAIN_CONVERSATION_URL]);
+});
+
+test('persistent empty thread after reload retries preserves gateReason and threadMessages on failure', async () => {
+    const { page, state } = createFakePage({
+        startUrl: PLAIN_CONVERSATION_URL,
+        threadMessages: 0,
+    });
+    const nav = await navigateExactChatVerified(page, CONV_ID, depsFor({}, {
+        resolve: async () => ({ ok: true, url: PLAIN_CONVERSATION_URL }),
+        gateTimeoutMs: 60,
+    }));
+    assert.equal(nav.ok, false);
+    assert.equal(nav.error, 'conversation_navigation_mismatch');
+    assert.equal(nav.gateReason, 'conversation_thread_not_visible');
+    assert.equal(nav.threadMessages, 0);
+    assert.equal(nav.actualUrl, PLAIN_CONVERSATION_URL);
+    assert.deepEqual(state.gotoCalls, [PLAIN_CONVERSATION_URL, PLAIN_CONVERSATION_URL]);
+});
+
 test('arrival on the project landing page is a mismatch', async () => {
     const { page } = createFakePage({
         startUrl: 'https://chatgpt.com/',

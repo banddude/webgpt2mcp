@@ -924,6 +924,7 @@ export function createAdminRouter(context) {
                         ok: false,
                         error: navigateExactChatError(nav),
                         actual_url: nav.actualUrl || page.url(),
+                        ...(nav.gateReason ? { gate_reason: nav.gateReason } : {}),
                         ...(nav.resolutionError ? { resolution_error: nav.resolutionError } : {}),
                         ...(nav.resolutionHttp ? { resolution_http: nav.resolutionHttp } : {}),
                     };
@@ -1173,6 +1174,7 @@ export function createAdminRouter(context) {
                         sendJson(res, 503, {
                             success: false,
                             error: navigateExactChatError(nav),
+                            ...(nav.gateReason ? { gate_reason: nav.gateReason } : {}),
                             ...(nav.resolutionError ? { resolution_error: nav.resolutionError } : {}),
                             ...(nav.resolutionHttp ? { resolution_http: nav.resolutionHttp } : {}),
                             actual_url: nav.actualUrl || page.url(),
@@ -1259,6 +1261,7 @@ export function createAdminRouter(context) {
                         success: false,
                         active: false,
                         error: navigateExactChatError(nav),
+                        ...(nav.gateReason ? { gate_reason: nav.gateReason } : {}),
                         ...(nav.resolutionError ? { resolution_error: nav.resolutionError } : {}),
                         ...(nav.resolutionHttp ? { resolution_http: nav.resolutionHttp } : {}),
                         actual_url: nav.actualUrl || page.url(),
@@ -1409,6 +1412,7 @@ export function createAdminRouter(context) {
                                     submitted: false,
                                     detached: false,
                                     error: navigateExactChatError(nav),
+                            ...(nav.gateReason ? { gate_reason: nav.gateReason } : {}),
                             ...(nav.resolutionError ? { resolution_error: nav.resolutionError } : {}),
                             ...(nav.resolutionHttp ? { resolution_http: nav.resolutionHttp } : {}),
                                     actual_url: nav.actualUrl || page.url(),
