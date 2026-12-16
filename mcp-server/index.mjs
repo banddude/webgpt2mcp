@@ -157,10 +157,13 @@ async function dispatchNewConversation({ prompt, model = 'gpt-instant', spawner,
     }
 }
 
-const DISPATCH_MODELS = new Set(['gpt-instant', 'gpt-thinking', 'gpt-pro']);
+// New chats are Instant-only (Mike, 2026-12-15). Existing-conversation
+// read/send paths do not select a model and are unaffected.
 function allowedDispatchModel(value) {
-    if (value !== undefined && !DISPATCH_MODELS.has(value)) throw new Error('Unsupported website model');
-    return value || 'gpt-instant';
+    if (value !== undefined && value !== 'gpt-instant') {
+        throw new Error('New chats only start with the Instant model (gpt-instant)');
+    }
+    return 'gpt-instant';
 }
 
 // Fire-and-forget result. The tool returns the moment ChatGPT accepts the
@@ -334,7 +337,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
                     prompt: { type: 'string', description: 'Message to send to ChatGPT.' },
                     model: {
                         type: 'string',
-                        enum: ['gpt-instant', 'gpt-thinking', 'gpt-pro'],
+                        enum: ['gpt-instant'],
                         default: 'gpt-instant',
                         description: 'ChatGPT model to use.',
                     },
@@ -398,7 +401,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
                     prompt: { type: 'string', description: 'First prompt for the new ChatGPT worker conversation.' },
                     model: {
                         type: 'string',
-                        enum: ['gpt-instant', 'gpt-thinking', 'gpt-pro'],
+                        enum: ['gpt-instant'],
                         default: 'gpt-instant',
                         description: 'ChatGPT model to use for the dispatched worker.',
                     },
@@ -417,7 +420,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
                     message: { type: 'string', description: 'First message for the new conversation.' },
                     model: {
                         type: 'string',
-                        enum: ['gpt-instant', 'gpt-thinking', 'gpt-pro'],
+                        enum: ['gpt-instant'],
                         default: 'gpt-instant',
                         description: 'ChatGPT model to use for the new conversation.',
                     },

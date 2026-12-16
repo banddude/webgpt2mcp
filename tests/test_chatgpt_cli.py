@@ -104,11 +104,11 @@ class ChatGptCliTests(unittest.TestCase):
 
     def test_dispatch_command_passes_spawner_task_and_model(self):
         args = cli._parse_args(
-            ["dispatch", "--spawner", "aiva", "--task", "registry smoke test", "--model", "gpt-thinking", "Reply", "DONE"]
+            ["dispatch", "--spawner", "aiva", "--task", "registry smoke test", "--model", "gpt-instant", "Reply", "DONE"]
         )
         self.assertEqual(args.spawner, "aiva")
         self.assertEqual(args.task, ["registry smoke test"])
-        self.assertEqual(args.model, "gpt-thinking")
+        self.assertEqual(args.model, "gpt-instant")
         self.assertEqual(args.message, ["Reply", "DONE"])
 
     def test_dispatch_submits_to_admin_handoff_without_streaming_the_answer(self):
@@ -136,7 +136,7 @@ class ChatGptCliTests(unittest.TestCase):
                 "--task",
                 "detach smoke",
                 "--model",
-                "gpt-thinking",
+                "gpt-instant",
                 "Reply",
                 "later",
             ]
@@ -146,7 +146,7 @@ class ChatGptCliTests(unittest.TestCase):
         self.assertEqual(seen["method"], "POST")
         self.assertEqual(seen["path"], "/admin/chatgpt/dispatch")
         self.assertEqual(seen["body"], {
-            "model": "gpt-thinking",
+            "model": "gpt-instant",
             "prompt": "Reply later",
             "spawner": "aiva",
             "task": "detach smoke",
