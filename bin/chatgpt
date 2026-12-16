@@ -715,7 +715,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     new = commands.add_parser("new", help="create a new conversation")
     new.add_argument("message", nargs="+", help="exact first message; quote it as one argument")
-    new.add_argument("--model", choices=["gpt-instant", "gpt-thinking", "gpt-pro"], default="gpt-instant")
+    new.add_argument("--model", choices=["gpt-instant"], default="gpt-instant")
 
     dispatch = commands.add_parser("dispatch", help="send once in a new chat and return its URL")
     dispatch.add_argument("message", nargs="+", help="exact first message; quote it as one argument")
@@ -724,7 +724,7 @@ def _build_parser() -> argparse.ArgumentParser:
     dispatch.add_argument(
         "--model",
         default="gpt-instant",
-        choices=["gpt-instant", "gpt-thinking", "gpt-pro"],
+        choices=["gpt-instant"],
         help="website model selection",
     )
 

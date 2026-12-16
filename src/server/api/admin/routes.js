@@ -1025,16 +1025,18 @@ export function createAdminRouter(context) {
                     const nav = await navigateNewChat(page);
                     if (!nav.ok) return nav;
 
-                    const modelCodeNames = {
-                        'gpt-instant': 'Instant',
-                        'gpt-thinking': 'Thinking',
-                        'gpt-pro': 'Pro',
-                    };
-                    const modelSelected = modelCodeNames[model]
-                        ? await selectChatGptModel(page, modelCodeNames[model], { source: 'admin-dispatch' })
-                        : false;
-                    if (model && !modelSelected) {
-                        logger.warn('Admin', 'Model selection unconfirmed, proceeding with site default');
+                    // New chats are Instant-only (Mike, 2026-12-15): this tool
+                    // exists to spend quota outside his normal Codex quota, and
+                    // ChatGPT's usage change made other models useless for that.
+                    // Never fall back to the site default: if Instant cannot be
+                    // positively selected, fail before submitting anything.
+                    if (model !== undefined && model !== null && model !== 'gpt-instant') {
+                        return { ok: false, error: 'new_chat_model_must_be_gpt_instant', submitted: false };
+                    }
+                    const modelSelected = await selectChatGptModel(page, 'Instant', { source: 'admin-dispatch' });
+                    if (!modelSelected) {
+                        logger.error('Admin', 'Instant model selection unconfirmed; refusing to send new chat on site default');
+                        return { ok: false, error: 'instant_model_selection_unconfirmed', submitted: false };
                     }
 
                     const userMessages = page.locator('[data-message-author-role="user"]');
@@ -1352,8 +1354,8 @@ export function createAdminRouter(context) {
                     return;
                 }
 
-                if (body.model !== undefined && (!['gpt-instant', 'gpt-thinking', 'gpt-pro'].includes(body.model) || convRef)) {
-                    sendJson(res, 400, { success: false, submitted: false, error: 'model_selection_requires_valid_new_chat_model' });
+                if (body.model !== undefined && (body.model !== 'gpt-instant' || convRef)) {
+                    sendJson(res, 400, { success: false, submitted: false, error: 'new_chat_model_must_be_gpt_instant' });
                     return;
                 }
                 try {

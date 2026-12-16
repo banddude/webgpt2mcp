@@ -3,7 +3,7 @@
 This service exposes bounded website controls through the maintained `bin/chatgpt` CLI and the MCP server. A send places the exact supplied text into ChatGPT once and returns the conversation URL after submission is confirmed. The website can keep generating after the caller exits. Replies are read only by a later explicit command.
 
 ```bash
-chatgpt new 'Your exact message' --model gpt-thinking
+chatgpt new 'Your exact message' --model gpt-instant
 chatgpt send 'https://chatgpt.com/c/<conversation-id>' 'Your next exact message'
 chatgpt read 'https://chatgpt.com/c/<conversation-id>' --json
 ```
