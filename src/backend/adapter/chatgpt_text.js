@@ -230,51 +230,125 @@ export async function readChatInputText(locator) {
     }).catch(() => '');
 }
 
-// Select the website model before an explicit new-chat send.
+// Model picker, verified live 2026-12-16 (picker v2): the composer button is
+// aria-label "Select ChatGPT model" (older UI: "Model selector") and it only
+// renders ~1-3s after the composer, so an immediate count() misses it. Its
+// text races between the preset ("Instant") and the version ("GPT-6.2").
+// The menu lists version radios (Latest / GPT-6.2 / GPT-6 / GPT-5.6) and
+// intelligence presets (Instant / Medium / High / Extra High / Pro). When the
+// thinking quota is exhausted the Instant preset radio disappears, the
+// Medium..Pro radios render aria-disabled, and the selection label reads
+// data-model-selection-label="gpt-instant-fallback": the instant lane is then
+// forced, which is positive confirmation, not a site-default guess.
+export const CHATGPT_MODEL_BUTTON_NAME_RE = /^(Select ChatGPT model|Model selector)/;
+const CHATGPT_NON_INSTANT_PRESETS = ['medium', 'high', 'extra high', 'pro', 'thinking'];
+
+export function isInstantModelPickerState(state) {
+    const radios = Array.isArray(state?.radios) ? state.radios : [];
+    const presetChecked = name => radios.some(radio =>
+        String(radio?.text || '').trim().toLowerCase() === name && radio?.checked === true);
+    if (CHATGPT_NON_INSTANT_PRESETS.some(presetChecked)) return false;
+    if (presetChecked('instant')) return true;
+    if (/instant/i.test(String(state?.selectionLabel || ''))) return true;
+    return String(state?.buttonText || '').trim().toLowerCase() === 'instant';
+}
+
+async function readModelPickerState(page, button) {
+    const buttonText = await button.innerText().catch(() => '');
+    const menu = await page.evaluate(() => {
+        const radios = [...document.querySelectorAll('[role="menu"] [role="menuitemradio"]')]
+            .filter(element => !element.closest('[aria-hidden="true"]'))
+            .map(element => ({
+                text: String(element.innerText || '').trim().split('\n')[0],
+                checked: element.getAttribute('aria-checked') === 'true',
+                disabled: element.getAttribute('aria-disabled') === 'true',
+            }));
+        const label = document.querySelector('[data-model-selection-label]');
+        return {
+            radios,
+            selectionLabel: label?.getAttribute('data-model-selection-label') || null,
+        };
+    }).catch(() => ({ radios: [], selectionLabel: null }));
+    return { buttonText: String(buttonText || '').trim(), ...menu };
+}
+
+// Select the website model before an explicit new-chat send. Returns true
+// only when the requested model is positively confirmed in the picker DOM;
+// callers must refuse to send on false rather than use the site default.
 async function selectModel(page, codeName, meta = {}) {
     try {
-        // 1. 点击 Model selector 按钮
-        const modelSelectorBtn = page.getByRole('button', { name: /^Model selector/ });
-        const btnExists = await modelSelectorBtn.count();
-        if (btnExists === 0) {
-            logger.debug('适配器', '未找到模型选择器按钮，跳过选择模型', meta);
+        // 1. Wait for the model button: it renders after the composer.
+        const modelSelectorBtn = page.getByRole('button', { name: CHATGPT_MODEL_BUTTON_NAME_RE }).first();
+        const deadline = Date.now() + 15000;
+        let buttonVisible = false;
+        while (Date.now() < deadline) {
+            buttonVisible = await modelSelectorBtn.isVisible().catch(() => false);
+            if (buttonVisible) break;
+            await page.waitForTimeout(250).catch(() => {});
+        }
+        if (!buttonVisible) {
+            logger.warn('适配器', '未找到模型选择器按钮，无法确认模型', meta);
             return false;
         }
 
-        await modelSelectorBtn.waitFor({ timeout: 5000 });
-        await safeClick(page, modelSelectorBtn, { bias: 'button' });
-        await sleep(300, 500);
-
-        // 2. 检查是否有 Legacy models 选项
-        const legacyMenuItem = page.getByRole('menuitem', { name: /^Legacy models/ });
-        const legacyExists = await legacyMenuItem.count();
-        if (legacyExists > 0) {
-            logger.debug('适配器', '发现 Legacy models 选项，正在点击...', meta);
-            await safeClick(page, legacyMenuItem, { bias: 'button' });
+        const openMenu = async () => {
+            await safeClick(page, modelSelectorBtn, { bias: 'button' });
             await sleep(300, 500);
+        };
+        await openMenu();
+
+        // 2. Legacy models submenu (older picker): only when the target is
+        // not already in the open menu.
+        const targetRe = new RegExp(`^${codeName}`, 'i');
+        let targetMenuItem = page.getByRole('menuitemradio', { name: targetRe });
+        if (await targetMenuItem.count() === 0) {
+            const legacyMenuItem = page.getByRole('menuitem', { name: /^Legacy models/ });
+            if (await legacyMenuItem.count() > 0) {
+                logger.debug('适配器', '发现 Legacy models 选项，正在点击...', meta);
+                await safeClick(page, legacyMenuItem.first(), { bias: 'button' });
+                await sleep(300, 500);
+                targetMenuItem = page.getByRole('menuitemradio', { name: targetRe });
+            }
+        }
+        if (await targetMenuItem.count() === 0) {
+            const plainItem = page.getByRole('menuitem', { name: targetRe });
+            if (await plainItem.count() > 0) targetMenuItem = plainItem;
         }
 
-        // 3. 查找匹配 codeName 开头的 menuitem 或 menuitemradio
-        let targetMenuItem = page.getByRole('menuitemradio', { name: new RegExp(`^${codeName}`, 'i') });
-        let targetExists = await targetMenuItem.count();
-        if (targetExists === 0) {
-            targetMenuItem = page.getByRole('menuitem', { name: new RegExp(`^${codeName}`, 'i') });
-            targetExists = await targetMenuItem.count();
+        // 3. Click the target preset when present and enabled, then verify.
+        if (await targetMenuItem.count() > 0) {
+            const target = targetMenuItem.first();
+            const alreadyChecked = await target.getAttribute('aria-checked').catch(() => null) === 'true';
+            const disabled = await target.getAttribute('aria-disabled').catch(() => null) === 'true';
+            if (!alreadyChecked && !disabled) {
+                logger.info('适配器', `正在选择模型: ${codeName}`, meta);
+                await safeClick(page, target, { bias: 'button' });
+                await sleep(300, 500);
+                // Selecting usually closes the menu; reopen to verify.
+                if (!await page.locator('[role="menu"]').first().isVisible().catch(() => false)) {
+                    await openMenu();
+                }
+            }
         }
 
-        if (targetExists > 0) {
-            logger.info('适配器', `正在选择模型: ${codeName}`, meta);
-            await safeClick(page, targetMenuItem.first(), { bias: 'button' });
-            return true;
+        const state = await readModelPickerState(page, modelSelectorBtn);
+        const confirmed = codeName === 'Instant'
+            ? isInstantModelPickerState(state)
+            : state.radios.some(radio =>
+                targetRe.test(String(radio.text || '').trim()) && radio.checked === true);
+        await page.keyboard.press('Escape').catch(() => {});
+        if (!confirmed) {
+            logger.warn('适配器',
+                `模型 ${codeName} 未确认: button=${JSON.stringify(state.buttonText)} ` +
+                `label=${JSON.stringify(state.selectionLabel)} radios=${JSON.stringify(state.radios)}`, meta);
         } else {
-            logger.debug('适配器', `未找到模型 ${codeName}，使用默认模型`, meta);
-            // 点击空白区域关闭菜单
-            await page.keyboard.press('Escape');
-            return false;
+            logger.info('适配器',
+                `模型已确认: ${codeName} button=${JSON.stringify(state.buttonText)} ` +
+                `label=${JSON.stringify(state.selectionLabel)}`, meta);
         }
+        return confirmed;
     } catch (e) {
         logger.warn('适配器', `选择模型失败: ${e.message}`, meta);
-        // 尝试关闭菜单
         await page.keyboard.press('Escape').catch(() => { });
         return false;
     }
