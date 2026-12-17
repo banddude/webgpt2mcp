@@ -1,11 +1,11 @@
 /**
- * @fileoverview 后端适配器入口
- * @description 基于 Pool 架构统一管理多浏览器实例，提供统一的对外接口。
+ * @fileoverview Backend adapter entrance
+ * @description Based on Pool The architecture centrally manages multi-browser examples and provides a unified external interface.
  *
- * 对外统一能力：
- * - `initBrowser(cfg)` → 初始化 Pool
+ * External harmonization capacity:
+ * - `initBrowser(cfg)` → initialization Pool
  * - `getModels()` / `getImagePolicy(modelKey)` / `getModelType(modelKey)`
- * - `getCookies(workerName, domain)` - 获取指定 Worker 的 Cookies
+ * - `getCookies(workerName, domain)` - Get Assigned Worker  Cookies
  */
 
 import fs from 'fs';
@@ -14,25 +14,25 @@ import { loadConfig } from '../config/index.js';
 import { PoolManager } from './pool/index.js';
 import { logger } from '../utils/logger.js';
 
-// --- 集中管理的路径常量 ---
+// --- centrally managed path constant ---
 const TEMP_DIR = path.join(process.cwd(), 'data', 'temp');
 
-// 确保临时目录存在
+// Ensure a temporary directory exists
 if (!fs.existsSync(TEMP_DIR)) {
     fs.mkdirSync(TEMP_DIR, { recursive: true });
 }
 
-// 全局 PoolManager 实例
+// Global PoolManager instance
 let poolManager = null;
 
 /**
- * 获取后端接口
- * @returns {object} 后端统一接口
+ * Fetch Backend Interface
+ * @returns {object} Unified backend interface
  */
 export function getBackend() {
     const config = loadConfig();
 
-    // 将临时目录路径注入 config 对象
+    // Injecting temporary directory path config Object
     config.paths = {
         tempDir: TEMP_DIR
     };
@@ -43,8 +43,8 @@ export function getBackend() {
         TEMP_DIR,
 
         /**
-         * 初始化 Pool
-         * @param {object} cfg - 配置对象
+         * initialization Pool
+         * @param {object} cfg - Configure Object
          * @returns {Promise<{poolManager: PoolManager, config: object}>}
          */
         initBrowser: async (cfg) => {
@@ -59,7 +59,7 @@ export function getBackend() {
         },
 
         /**
-         * 获取模型列表
+         * Get Model List
          * @returns {object}
          */
         getModels: () => {
@@ -70,8 +70,8 @@ export function getBackend() {
         },
 
         /**
-         * 获取图片策略
-         * @param {string} modelKey - 模型 key
+         * Get Picture Policy
+         * @param {string} modelKey - model key
          * @returns {string}
          */
         getImagePolicy: (modelKey) => {
@@ -82,8 +82,8 @@ export function getBackend() {
         },
 
         /**
-         * 获取模型类型
-         * @param {string} modelKey - 模型 key
+         * Get Model Type
+         * @param {string} modelKey - model key
          * @returns {string} 'text' | 'image'
          */
         getModelType: (modelKey) => {
@@ -94,20 +94,20 @@ export function getBackend() {
         },
 
         /**
-         * 获取 Cookies
-         * @param {string} [workerName] - Worker 名称
-         * @param {string} [domain] - 域名
+         * get Cookies
+         * @param {string} [workerName] - Worker name
+         * @param {string} [domain] - Domain Name
          * @returns {Promise<{worker: string, cookies: object[]}>}
          */
         getCookies: async (workerName, domain) => {
             if (!poolManager) {
-                throw new Error('Pool 未初始化');
+                throw new Error('Pool not initialized');
             }
             return await poolManager.getCookies(workerName, domain);
         },
 
         /**
-         * 触发监控导航（空闲时）
+         * Trigger surveillance navigation (time free))
          */
         navigateToMonitor: async () => {
             if (poolManager) {
@@ -116,7 +116,7 @@ export function getBackend() {
         },
 
         /**
-         * 获取 PoolManager 实例
+         * get PoolManager instance
          * @returns {PoolManager|null}
          */
         getPoolManager: () => poolManager

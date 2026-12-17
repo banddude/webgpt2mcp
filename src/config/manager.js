@@ -1,6 +1,6 @@
 /**
- * @fileoverview 配置管理模块
- * @description 提供配置读取和写入能力，支持分段更新
+ * @fileoverview Configure Management Module
+ * @description Provides configuration reading and writing capabilities to support segment updates
  */
 
 import fs from 'fs';
@@ -10,35 +10,35 @@ import { logger } from '../utils/logger.js';
 import { getConfigPath } from './index.js';
 
 /**
- * 读取原始配置（不带缓存，直接从磁盘读取）
- * @returns {object} 原始配置对象
+ * Read original configuration (without cache, read directly from disk))
+ * @returns {object} Original Configure Object
  */
 function readRawConfig() {
     const configPath = getConfigPath();
     if (!fs.existsSync(configPath)) {
-        throw new Error('配置文件不存在');
+        throw new Error('Profile does not exist');
     }
     const content = fs.readFileSync(configPath, 'utf8');
     return yaml.parse(content);
 }
 
 /**
- * 写入配置到文件
- * @param {object} config - 完整配置对象
+ * Write Configuration to File
+ * @param {object} config - full configuration object
  */
 function writeConfig(config) {
     const configPath = getConfigPath();
-    // 使用 yaml 库的默认序列化（会丢失注释，但结构正确）
+    // use yaml The default serialization of the library (will lose comments, but the structure is correct))
     const content = yaml.stringify(config, {
         indent: 2,
-        lineWidth: 0 // 不自动换行
+        lineWidth: 0 // Do not break lines automatically
     });
     fs.writeFileSync(configPath, content, 'utf8');
-    logger.info('管理器', `配置已保存到 ${configPath}`);
+    logger.info('manager', `Configuration saved to ${configPath}`);
 }
 
 /**
- * 获取服务器配置
+ * Get Server Configuration
  * @returns {object}
  */
 export function getServerConfig() {
@@ -51,8 +51,8 @@ export function getServerConfig() {
 }
 
 /**
- * 保存服务器配置
- * @param {object} data - 服务器配置
+ * Save Server Configuration
+ * @param {object} data - Server Configuration
  */
 export function saveServerConfig(data) {
     const config = readRawConfig();
@@ -67,7 +67,7 @@ export function saveServerConfig(data) {
 }
 
 /**
- * 获取浏览器配置
+ * Get Browser Configuration
  * @returns {object}
  */
 export function getBrowserConfig() {
@@ -79,7 +79,7 @@ export function getBrowserConfig() {
     return {
         path: browser.path || '',
         headless: browser.headless || false,
-        fission: browser.fission !== false, // 默认 true
+        fission: browser.fission!== false, // default true
         humanizeCursor: browser.humanizeCursor ?? true, // false | true | 'camou'
         cssInject: {
             animation: cssInject.animation || false,
@@ -99,8 +99,8 @@ export function getBrowserConfig() {
 }
 
 /**
- * 保存浏览器配置
- * @param {object} data - 浏览器配置
+ * Save Browser Configuration
+ * @param {object} data - Browser Configuration
  */
 export function saveBrowserConfig(data) {
     const config = readRawConfig();
@@ -112,7 +112,7 @@ export function saveBrowserConfig(data) {
     if (data.fission !== undefined) config.browser.fission = data.fission;
     if (data.humanizeCursor !== undefined) config.browser.humanizeCursor = data.humanizeCursor;
 
-    // CSS 性能优化配置
+    // CSS Performance optimized configuration
     if (data.cssInject) {
         if (!config.browser.cssInject) config.browser.cssInject = {};
         const css = data.cssInject;
@@ -137,7 +137,7 @@ export function saveBrowserConfig(data) {
 }
 
 /**
- * 获取实例配置
+ * Fetch instance configuration
  * @returns {object[]}
  */
 export function getInstancesConfig() {
@@ -163,8 +163,8 @@ export function getInstancesConfig() {
 }
 
 /**
- * 保存实例配置
- * @param {object[]} data - 实例配置列表
+ * Save instance configuration
+ * @param {object[]} data - Example Configuration List
  */
 export function saveInstancesConfig(data) {
     const config = readRawConfig();
@@ -172,7 +172,7 @@ export function saveInstancesConfig(data) {
     if (!config.backend) config.backend = {};
     if (!config.backend.pool) config.backend.pool = {};
 
-    // 转换为 YAML 格式
+    // Convert to YAML format
     config.backend.pool.instances = data.map(inst => {
         const result = {
             name: inst.name
@@ -212,7 +212,7 @@ export function saveInstancesConfig(data) {
 }
 
 /**
- * 获取适配器配置
+ * Get Adapter Configuration
  * @returns {object}
  */
 export function getAdaptersConfig() {
@@ -221,15 +221,15 @@ export function getAdaptersConfig() {
 }
 
 /**
- * 保存适配器配置
- * @param {object} data - 适配器配置（键值对）
+ * Save adapter configuration
+ * @param {object} data - Adapter Configuration (key pairs))
  */
 export function saveAdaptersConfig(data) {
     const config = readRawConfig();
 
     if (!config.backend) config.backend = {};
 
-    // 合并而非覆盖，保留其他适配器配置
+    // Merge rather than overwrite, keep other adapters configurations
     config.backend.adapter = {
         ...(config.backend.adapter || {}),
         ...data

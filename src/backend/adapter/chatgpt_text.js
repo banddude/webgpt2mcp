@@ -1,5 +1,5 @@
 /**
- * @fileoverview ChatGPT 文本生成适配器
+ * @fileoverview ChatGPT Text Generation Adapter
  */
 
 import {
@@ -19,7 +19,7 @@ import {
     waitForVerifiedComposerTarget,
 } from './chatgpt-exact-send.js';
 
-// --- 配置常量 ---
+// --- Configuration constants ---
 const CHATGPT_CONVERSATION_ID_RE = /\/c\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?#]|$)/i;
 // ChatGPT has changed the composer markup more than once. Keep the stable
 // semantic fallbacks ahead of the generic contenteditable fallback so a stale
@@ -287,7 +287,7 @@ async function selectModel(page, codeName, meta = {}) {
             await page.waitForTimeout(250).catch(() => {});
         }
         if (!buttonVisible) {
-            logger.warn('适配器', '未找到模型选择器按钮，无法确认模型', meta);
+            logger.warn('adapter', 'Model Selector button not found, model cannot be confirmed', meta);
             return false;
         }
 
@@ -304,7 +304,7 @@ async function selectModel(page, codeName, meta = {}) {
         if (await targetMenuItem.count() === 0) {
             const legacyMenuItem = page.getByRole('menuitem', { name: /^Legacy models/ });
             if (await legacyMenuItem.count() > 0) {
-                logger.debug('适配器', '发现 Legacy models 选项，正在点击...', meta);
+                logger.debug('adapter', 'Found Legacy models option, clicking...', meta);
                 await safeClick(page, legacyMenuItem.first(), { bias: 'button' });
                 await sleep(300, 500);
                 targetMenuItem = page.getByRole('menuitemradio', { name: targetRe });
@@ -321,7 +321,7 @@ async function selectModel(page, codeName, meta = {}) {
             const alreadyChecked = await target.getAttribute('aria-checked').catch(() => null) === 'true';
             const disabled = await target.getAttribute('aria-disabled').catch(() => null) === 'true';
             if (!alreadyChecked && !disabled) {
-                logger.info('适配器', `正在选择模型: ${codeName}`, meta);
+                logger.info('adapter', `Selecting model: ${codeName}`, meta);
                 await safeClick(page, target, { bias: 'button' });
                 await sleep(300, 500);
                 // Selecting usually closes the menu; reopen to verify.
@@ -338,17 +338,17 @@ async function selectModel(page, codeName, meta = {}) {
                 targetRe.test(String(radio.text || '').trim()) && radio.checked === true);
         await page.keyboard.press('Escape').catch(() => {});
         if (!confirmed) {
-            logger.warn('适配器',
-                `模型 ${codeName} 未确认: button=${JSON.stringify(state.buttonText)} ` +
+            logger.warn('adapter',
+                `Model ${codeName} not confirmed: button=${JSON.stringify(state.buttonText)} ` +
                 `label=${JSON.stringify(state.selectionLabel)} radios=${JSON.stringify(state.radios)}`, meta);
         } else {
-            logger.info('适配器',
-                `模型已确认: ${codeName} button=${JSON.stringify(state.buttonText)} ` +
+            logger.info('adapter',
+                `Model confirmed: ${codeName} button=${JSON.stringify(state.buttonText)} ` +
                 `label=${JSON.stringify(state.selectionLabel)}`, meta);
         }
         return confirmed;
     } catch (e) {
-        logger.warn('适配器', `选择模型失败: ${e.message}`, meta);
+        logger.warn('adapter', `Failed to select model: ${e.message}`, meta);
         await page.keyboard.press('Escape').catch(() => { });
         return false;
     }
@@ -583,7 +583,7 @@ export async function ensurePageOnExactConversation(page, conversationReference,
     }
     if (!resolution?.ok || typeof resolution.url !== 'string') {
         const resolutionError = resolution?.error || 'resolver_failed';
-        logger.warn('适配器', `会话 URL 解析失败，拒绝猜测导航：目标会话 ${reference.id}，错误 ${resolutionError}，页面停留在 ${page.url()}`);
+        logger.warn('adapter', `Session URL resolution failed; refusing to guess navigation: target session ${reference.id}, error ${resolutionError}, page stayed at ${page.url()}`);
         return {
             ok: false,
             error: 'conversation_url_resolution_failed',
@@ -601,7 +601,7 @@ export async function ensurePageOnExactConversation(page, conversationReference,
 
     const gate = await waitForVerifiedComposerTarget(page, reference.id, { timeoutMs: gateTimeoutMs });
     if (!gate.ok) {
-        logger.warn('适配器', `拒绝在未验证的 composer 中输入：目标会话 ${reference.id}（${gate.reason}），浏览器实际位于 ${page.url()}`);
+        logger.warn('adapter', `Refusing to type into an unverified composer: target session ${reference.id} (${gate.reason}), browser is actually at ${page.url()}`);
         return {
             ok: false,
             error: gate.reason === 'url_conversation_mismatch' || gate.reason === 'target_conversation_id_missing'
@@ -917,45 +917,45 @@ export async function deleteChatGptConversation(page, conversationUrl, _options 
 }
 
 /**
- * 适配器 manifest
+ * Adapter manifest
  */
 export const manifest = {
     id: 'chatgpt_text',
-    displayName: 'ChatGPT (文本生成)',
-    description: '使用 ChatGPT 官网生成文本，支持多模型切换和图片上传。需要已登录的 ChatGPT 账户，若需要选择模型，请使用会员账号 (包含 K12 教室认证账号)。',
+    displayName: 'ChatGPT (text generation)',
+    description: 'Generate text with the ChatGPT website, with multi-model switching and image uploads. Requires a logged-in ChatGPT account; use a paid account (including K12 classroom-verified accounts) if you need model selection.',
 
-    // 配置项模式
+    // Configuration schema
     configSchema: [
         {
             key: 'temporaryChat',
-            label: '临时对话',
+            label: 'temporary chat',
             type: 'boolean',
             default: false,
-            note: '开启后将使用临时对话模式 (?temporary-chat=true)'
+            note: 'When enabled, use temporary chat mode (?temporary-chat=true)'
         },
         {
             key: 'conversationUrl',
-            label: '固定会话 URL',
+            label: 'pinned session URL',
             type: 'string',
             default: '',
-            note: '填写 https://chatgpt.com/c/... 后将默认在该网页会话中继续对话'
+            note: 'Enter https://chatgpt.com/c/... to continue that web conversation by default'
         }
     ],
 
-    // 入口 URL
+    // entry point URL
     getTargetUrl(config, workerConfig) {
         const useTemp = config?.backend?.adapter?.chatgpt_text?.temporaryChat || false;
         return useTemp ? 'https://chatgpt.com/?temporary-chat=true' : 'https://chatgpt.com/';
     },
 
-    // 模型列表
+    // model list
     models: [
         { id: 'gpt-instant', codeName: 'Instant', imagePolicy: 'optional', type: 'text' },
         { id: 'gpt-thinking', codeName: 'Thinking', imagePolicy: 'optional', type: 'text' },
         { id: 'gpt-pro', codeName: 'Pro', imagePolicy: 'optional', type: 'text' }
     ],
 
-    // 无需导航处理器
+    // No navigation processor required
     navigationHandlers: [],
 
     controlsOnly: true

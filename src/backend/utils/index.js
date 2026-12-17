@@ -1,25 +1,25 @@
 /**
- * @fileoverview 后端工具模块聚合导出
- * @description 统一导出页面交互、错误归一化、资源下载等工具函数
+ * @fileoverview Backend Tool Module Aggregation Export
+ * @description Harmonize utility functions such as exporting pages to interact, standardize errors, download resources, etc.
  * 
- * 主要功能：
- * - 页面交互 (page.js):
- *   - waitForPageAuth/lockPageAuth/unlockPageAuth: 页面认证锁机制
- *   - waitForInput: 等待输入框出现（自动等待认证完成）
- *   - gotoWithCheck: 导航到 URL 并检测 HTTP 错误
- *   - waitApiResponse: 等待 API 响应（带页面关闭监听）
+ * Main functions:
+ * - Page Interactive (page.js):
+ *   - waitForPageAuth/lockPageAuth/unlockPageAuth: Page Authentication Locker
+ *   - waitForInput: Waiting for input box to appear (automatically awaiting authentication))
+ *   - gotoWithCheck: Navigator to URL & Test HTTP error
+ *   - waitApiResponse: waiting API Response (with page off listening))
  * 
- * - 错误处理 (error.js):
- *   - isRetryableError: 判断错误是否可重试
- *   - normalizePageError: 归一化页面级错误
- *   - normalizeHttpError: 归一化 HTTP 响应错误
- *   - normalizeError: 通用错误归一化
+ * - Error Handling (error.js):
+ *   - isRetryableError: Whether or not to try again the error of judgment
+ *   - normalizePageError: Malformed Page Level Error
+ *   - normalizeHttpError: Normalization HTTP Response error
+ *   - normalizeError: Universal Error Normalization
  * 
- * - 资源下载 (download.js):
- *   - useContextDownload: 使用页面上下文下载图片并转换为 Base64
+ * - Resource Downloads (download.js):
+ *   - useContextDownload: Download pictures using page context and convert them to Base64
  */
 
-// 页面交互
+// Page Interactive
 export {
     waitForPageAuth,
     lockPageAuth,
@@ -32,7 +32,7 @@ export {
     scrollToElement,
 } from './page.js';
 
-// 错误归一化
+// Error Normalization
 export {
     isRetryableError,
     normalizePageError,
@@ -40,5 +40,5 @@ export {
     normalizeError,
 } from './error.js';
 
-// 资源下载
+// Resource Downloads
 export { useContextDownload } from './download.js';

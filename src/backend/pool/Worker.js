@@ -1,6 +1,6 @@
 /**
- * @fileoverview Worker 类
- * @description 封装单个浏览器实例，提供模型匹配和任务执行能力
+ * @fileoverview Worker Category
+ * @description Encapsulating individual browser examples to provide model matching and task execution capabilities
  */
 
 import fs from 'fs';
@@ -10,12 +10,12 @@ import { registry } from '../registry.js';
 import { tryGotoWithCheck } from '../utils/page.js';
 
 /**
- * Worker 类 - 封装单个浏览器实例
+ * Worker Category - Encapsulating individual browser examples
  */
 export class Worker {
     /**
-     * @param {object} globalConfig - 全局配置
-     * @param {object} workerConfig - Worker 配置
+     * @param {object} globalConfig - Global Configuration
+     * @param {object} workerConfig - Worker configuration
      */
     constructor(globalConfig, workerConfig) {
         this.name = workerConfig.name;
@@ -26,11 +26,11 @@ export class Worker {
         this.globalConfig = globalConfig;
         this.workerConfig = workerConfig;
 
-        // Merge 模式专属
+        // Merge Mode Exclusive
         this.mergeTypes = workerConfig.mergeTypes || [];
         this.mergeMonitor = workerConfig.mergeMonitor || null;
 
-        // 运行时状态
+        // Run-time status
         this.browser = null;
         this.page = null;
         // ONESHOT: set by PoolManager.closeAll so the auto-heal handlers below do not relaunch a browser we are closing on purpose.
@@ -38,25 +38,25 @@ export class Worker {
         this.busyCount = 0;
         this.initialized = false;
 
-        // 浏览器所有权（用于共享浏览器场景的协调重启）
-        this._isBrowserOwner = false;  // 是否是浏览器的所有者（负责重启）
-        this._browserOwner = null;     // 如果是共享者，指向所有者 Worker
-        this._sharedWorkers = [];      // 如果是所有者，保存共享该浏览器的 Worker 列表
+        // Browser Ownership (for coordinated restart of shared browser scenes))
+        this._isBrowserOwner = false;  // Whether or not to own the browser (restart))
+        this._browserOwner = null;     // If it's a shared, it means all of us. Worker
+        this._sharedWorkers = [];      // If it's the owner, save the share of the browser Worker List
     }
 
     /**
-     * 初始化浏览器实例
-     * @param {object} [sharedBrowser] - 可选，共享的浏览器实例
+     * Example of Initializing Browser
+     * @param {object} [sharedBrowser] - Optional, shared browser instance
      */
     async init(sharedBrowser = null) {
         if (this.initialized) return;
 
-        // 确保用户数据目录存在
+        // Ensure that user data directories exist
         if (!fs.existsSync(this.userDataDir)) {
             fs.mkdirSync(this.userDataDir, { recursive: true });
         }
 
-        // 获取目标 URL
+        // Get Targets URL
         let targetUrl = 'about:blank';
         if (this.type === 'merge') {
             const firstType = this.mergeTypes[0];
@@ -65,12 +65,12 @@ export class Worker {
             targetUrl = registry.getTargetUrl(this.type, this.globalConfig, this.workerConfig) || 'about:blank';
         }
 
-        // 登录模式下不注册导航处理器，避免自动登录干预用户操作
+        // No navigation processor registered under login mode to avoid automatic login intervention user operations
         const isLoginMode = process.argv.some(arg => arg.startsWith('-login'));
         let navigationHandler = null;
 
         if (!isLoginMode) {
-            // 收集导航处理器
+            // Collect navigation processor
             const handlers = [];
             const typesToHandle = this.type === 'merge' ? this.mergeTypes : [this.type];
             for (const type of typesToHandle) {
@@ -84,18 +84,18 @@ export class Worker {
                         try {
                             await handler(page);
                         } catch (e) {
-                            logger.debug('工作池', `导航处理器执行失败: ${e.message}`);
+                            logger.debug('worker pool', `Navigation processor execution failed: ${e.message}`);
                         }
                     }
                 }
                 : null;
         }
 
-        logger.info('工作池', `[${this.name}] 正在初始化浏览器...`);
+        logger.info('worker pool', `[${this.name}] Initializing browser...`);
         if (this.proxyConfig) {
-            logger.info('工作池', `[${this.name}] 使用代理: ${this.proxyConfig.type}://${this.proxyConfig.host}:${this.proxyConfig.port}`);
+            logger.info('worker pool', `[${this.name}] Use proxy: ${this.proxyConfig.type}://${this.proxyConfig.host}:${this.proxyConfig.port}`);
         } else {
-            logger.info('工作池', `[${this.name}] 直连模式（无代理）`);
+            logger.info('worker pool', `[${this.name}] Straight-link mode (no proxy))`);
         }
 
         if (sharedBrowser) {
@@ -110,23 +110,23 @@ export class Worker {
     }
 
     /**
-     * 使用共享浏览器初始化
+     * Initialize using shared browser
      * @private
      */
     async _initWithSharedBrowser(sharedBrowser, targetUrl, navigationHandler) {
-        logger.info('工作池', `[${this.name}] 复用已有浏览器，创建新标签页...`);
+        logger.info('worker pool', `[${this.name}] Reuse an existing browser to create a new tab...`);
         this.browser = sharedBrowser;
         this.page = await sharedBrowser.newPage();
         this.page.authState = { isHandlingAuth: false };
         this.page._browserMutex = this._browserMutex;
         const humanizeCursorMode = this.globalConfig?.browser?.humanizeCursor;
         this.page._humanizeCursorMode = humanizeCursorMode;
-        // true 表示使用项目维护的 ghost-cursor
+        // true Indicates that the project is being maintained ghost-cursor
         if (humanizeCursorMode === true) {
             this.page.cursor = createCursor(this.page);
         }
 
-        // 保存参数用于重新初始化
+        // Save Parameters for Reinitiation
         this._targetUrl = targetUrl;
         this._navigationHandler = navigationHandler;
 
@@ -138,14 +138,14 @@ export class Worker {
             });
         }
 
-        // 监听标签页关闭事件，自动重新创建（仅针对共享者）
+        // Listen to tab closing, automatically recreate (only for sharers))
         this._registerPageCloseHandler();
 
-        logger.info('工作池', `[${this.name}] 初始化完成`);
+        logger.info('worker pool', `[${this.name}] Initialization complete`);
     }
 
     /**
-     * 注册标签页关闭事件处理器
+     * Register tab closed event processor
      * @private
      */
     _registerPageCloseHandler() {
@@ -153,22 +153,22 @@ export class Worker {
 
         this.page.on('close', async () => {
             if (this.closing) return; // ONESHOT: deliberate close, do not recreate
-            // 如果浏览器还在运行，说明只是标签页被关闭
+            // If the browser is still running, it means only that the tab is closed
             if (this.browser && !this.browser.isClosed?.()) {
-                logger.warn('工作池', `[${this.name}] 标签页已关闭，正在重新创建...`);
+                logger.warn('worker pool', `[${this.name}] Tab closed and recreated...`);
                 this.initialized = false;
                 this.page = null;
                 try {
                     await this._recreatePage();
                 } catch (e) {
-                    logger.error('工作池', `[${this.name}] 重新创建标签页失败: ${e.message}`);
+                    logger.error('worker pool', `[${this.name}] Failed to recreate tab: ${e.message}`);
                 }
             }
         });
     }
 
     /**
-     * 重新创建标签页（标签页关闭恢复）
+     * Recreate Tab (Close Tab to Restore))
      * @private
      */
     async _recreatePage() {
@@ -187,15 +187,15 @@ export class Worker {
             });
         }
 
-        // 重新注册标签页关闭处理器
+        // Re-registration tab off processor
         this._registerPageCloseHandler();
 
         this.initialized = true;
-        logger.info('工作池', `[${this.name}] 标签页已成功重新创建`);
+        logger.info('worker pool', `[${this.name}] Tab recreated successfully`);
     }
 
     /**
-     * 启动新浏览器初始化
+     * Start New Browser Initialization
      * @private
      */
     async _initNewBrowser(targetUrl, navigationHandler) {
@@ -220,28 +220,28 @@ export class Worker {
             });
         }
 
-        // 保存 navigationHandler 用于重新初始化
+        // Save navigationHandler For re-initiation
         this._navigationHandler = navigationHandler;
         this._targetUrl = targetUrl;
 
-        logger.info('工作池', `[${this.name}] 正在连接目标页面...`);
+        logger.info('worker pool', `[${this.name}] Connecting to target page...`);
         await this._navigateToTarget(targetUrl);
 
-        // 登录模式：注册浏览器关闭事件（不阻塞，关闭后退出进程）
+        // Login mode: register browser closure events (without blocking, exit process after closing))
         const isLoginMode = process.argv.some(arg => arg.startsWith('-login'));
         if (isLoginMode) {
-            logger.info('工作池', `[${this.name}] 登录模式已就绪，请在浏览器中完成登录`);
+            logger.info('worker pool', `[${this.name}] Login mode is in place, please login in the browser`);
             this.browser.on('close', () => {
-                logger.info('工作池', `[${this.name}] 浏览器已关闭，登录模式结束`);
+                logger.info('worker pool', `[${this.name}] Browser closed. Login mode over.`);
                 process.exit(0);
             });
         } else {
-            // 非登录模式：注册断开事件，所有者负责重启并同步到共享者
+            // Non-entry mode: registration disconnection event, owner restarts and syncs to sharer
             this.browser.on('close', async () => {
                 if (this.closing) return; // ONESHOT: deliberate close, do not relaunch
-                logger.warn('工作池', `[${this.name}] 浏览器已断开连接，正在自动重新初始化...`);
+                logger.warn('worker pool', `[${this.name}] Browser disconnected and automatically re-initiating...`);
 
-                // 标记自己和所有共享者为未初始化
+                // Mark yourself and all sharers as uninitialized
                 this.initialized = false;
                 this.browser = null;
                 this.page = null;
@@ -252,13 +252,13 @@ export class Worker {
                 }
 
                 try {
-                    // 重新初始化浏览器
+                    // Restart Browser
                     await this._reinit();
 
-                    // 为所有共享者创建新的标签页
+                    // Create a new tab for all sharers
                     for (const sharedWorker of this._sharedWorkers) {
                         try {
-                            logger.info('工作池', `[${sharedWorker.name}] 正在恢复共享浏览器连接...`);
+                            logger.info('worker pool', `[${sharedWorker.name}] Restore shared browser connection...`);
                             sharedWorker.browser = this.browser;
                             sharedWorker.page = await this.browser.newPage();
                             sharedWorker.page.authState = { isHandlingAuth: false };
@@ -268,27 +268,27 @@ export class Worker {
                                 sharedWorker.page.cursor = createCursor(sharedWorker.page);
                             }
                             await sharedWorker._navigateToTarget(sharedWorker._targetUrl || 'about:blank');
-                            sharedWorker._registerPageCloseHandler();  // 重新注册标签页关闭处理器
+                            sharedWorker._registerPageCloseHandler();  // Re-registration tab off processor
                             sharedWorker.initialized = true;
-                            logger.info('工作池', `[${sharedWorker.name}] 共享浏览器连接已恢复`);
+                            logger.info('worker pool', `[${sharedWorker.name}] Shared browser connection restored`);
                         } catch (e) {
-                            logger.error('工作池', `[${sharedWorker.name}] 恢复共享浏览器连接失败: ${e.message}`);
+                            logger.error('worker pool', `[${sharedWorker.name}] Failed to restore shared browser connection: ${e.message}`);
                         }
                     }
                 } catch (e) {
-                    logger.error('工作池', `[${this.name}] 自动重新初始化失败: ${e.message}`);
+                    logger.error('worker pool', `[${this.name}] Autore-initiation failed: ${e.message}`);
                 }
             });
 
-            // 所有者也需要监听标签页关闭事件
+            // The owner also needs to monitor the closure of the tab.
             this._registerPageCloseHandler();
         }
 
-        logger.info('工作池', `[${this.name}] 初始化完成`);
+        logger.info('worker pool', `[${this.name}] Initialization complete`);
     }
 
     /**
-     * 导航到目标 URL
+     * Navigator to Target URL
      * @private
      */
     async _navigateToTarget(targetUrl) {
@@ -300,24 +300,24 @@ export class Worker {
                 const gotoResult = await tryGotoWithCheck(this.page, url, { timeout: 30000 });
                 if (!gotoResult.error) {
                     gotoSuccess = true;
-                    logger.debug('工作池', `[${this.name}] 使用 ${type} 适配器初始化成功`);
+                    logger.debug('worker pool', `[${this.name}] use ${type} Initiation of adapter successfully`);
                     break;
                 }
-                logger.warn('工作池', `[${this.name}] ${type} 网站不可用，尝试下一个...`, { error: gotoResult.error });
+                logger.warn('worker pool', `[${this.name}] ${type} Website not available. Try next....`, { error: gotoResult.error });
             }
             if (!gotoSuccess) {
-                logger.warn('工作池', `[${this.name}] 所有适配器网站当前不可用，但 Worker 仍将初始化（请求时可能会失败）`);
+                logger.warn('worker pool', `[${this.name}] All adapter websites are not currently available, but Worker Still initialized (possibly unsuccessful at request))`);
             }
         } else {
             const gotoResult = await tryGotoWithCheck(this.page, targetUrl, { timeout: 60000 });
             if (gotoResult.error) {
-                logger.warn('工作池', `[${this.name}] 目标网站当前不可用: ${gotoResult.error}，但 Worker 仍将初始化`);
+                logger.warn('worker pool', `[${this.name}] Target site is currently unavailable: ${gotoResult.error}, But... Worker Initialize still`);
             }
         }
     }
 
     /**
-     * 重新初始化浏览器（崩溃恢复）
+     * Re-initiation browser (crash recovery))
      * @private
      */
     async _reinit() {
@@ -325,14 +325,14 @@ export class Worker {
         this.browser = null;
         this.page = null;
 
-        // 使用保存的参数重新初始化
+        // Re-initiate with saved parameters
         await this._initNewBrowser(this._targetUrl || 'about:blank', this._navigationHandler || null);
         this.initialized = true;
-        logger.info('工作池', `[${this.name}] 浏览器已成功重新初始化`);
+        logger.info('worker pool', `[${this.name}] Browser successfully re-initiated`);
     }
 
     /**
-     * 获取支持的模型列表
+     * List of models to obtain support
      */
     getModels() {
         if (this.type === 'merge') {
@@ -387,7 +387,7 @@ export class Worker {
     }
 
     /**
-     * 获取图片策略（宽松策略：只要有一个适配器支持 optional 就返回 optional）
+     * Get Photo Policy (Easy Policy: Just One Fitr Support) optional Just go back. optional)
      */
     getImagePolicy(modelKey) {
         const policies = new Set();
@@ -399,7 +399,7 @@ export class Worker {
                     return registry.getImagePolicy(specifiedType, actualModel);
                 }
             }
-            // 收集所有支持该模型的适配器的 imagePolicy
+            // Collect all adapters that support the model. imagePolicy
             for (const type of this.mergeTypes) {
                 if (registry.supportsModel(type, modelKey)) {
                     policies.add(registry.getImagePolicy(type, modelKey));
@@ -409,7 +409,7 @@ export class Worker {
             return registry.getImagePolicy(this.type, modelKey);
         }
 
-        // 宽松策略：只要有一个 optional 就返回 optional
+        // Easier policy: Just one optional Just go back. optional
         if (policies.has('optional')) return 'optional';
         if (policies.has('required')) return 'required';
         if (policies.has('forbidden')) return 'forbidden';
@@ -417,7 +417,7 @@ export class Worker {
     }
 
     /**
-     * 获取模型类型
+     * Get Model Type
      */
     getModelType(modelKey) {
         if (this.type === 'merge') {
@@ -439,7 +439,7 @@ export class Worker {
     }
 
     /**
-     * 导航到监控页面（空闲时）
+     * Navigator to Monitor Page (time available))
      */
     async navigateToMonitor() {
         if (this.type !== 'merge' || !this.mergeMonitor) return;
@@ -453,19 +453,19 @@ export class Worker {
             if (currentUrl.includes(new URL(targetUrl).hostname)) return;
         } catch (e) { return; }
 
-        logger.info('工作池', `[${this.name}] 空闲，跳转监控: ${this.mergeMonitor}`);
+        logger.info('worker pool', `[${this.name}] Free. Jumping surveillance.: ${this.mergeMonitor}`);
         try {
             await this.page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
         } catch (e) {
-            logger.warn('工作池', `[${this.name}] 监控跳转失败: ${e.message}`);
+            logger.warn('worker pool', `[${this.name}] Monitor Jump Failed: ${e.message}`);
         }
     }
 
     /**
-     * 获取 Cookies
+     * get Cookies
      */
     async getCookies(domain) {
-        if (!this.page) throw new Error(`Worker [${this.name}] 未初始化`);
+        if (!this.page) throw new Error(`Worker [${this.name}] not initialized`);
         const context = this.page.context();
         if (domain) {
             return await context.cookies(domain.startsWith('http') ? domain : `https://${domain}`);

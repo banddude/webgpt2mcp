@@ -1,22 +1,22 @@
 /**
- * @fileoverview VNC WebSocket 代理模块
- * @description 将 VNC TCP 连接转发到 WebSocket
+ * @fileoverview VNC WebSocket Proxy Module
+ * @description Yes, sir. VNC TCP Connect to WebSocket
  */
 
 import net from 'net';
 import { getVncInfo } from '../../../utils/ipc.js';
 
 /**
- * 处理 VNC WebSocket 升级请求
- * @param {import('http').IncomingMessage} req - HTTP 请求
- * @param {import('net').Socket} socket - 原始 TCP socket
- * @param {Buffer} head - 升级请求的头部数据
- * @param {string} authToken - 有效的认证令牌
+ * Processing VNC WebSocket Requests for promotion
+ * @param {import('http').IncomingMessage} req - HTTP request
+ * @param {import('net').Socket} socket - Original TCP socket
+ * @param {Buffer} head - Head Data for Upgrade Request
+ * @param {string} authToken - Valid authentication tokens
  */
 export async function handleVncUpgrade(req, socket, head, authToken) {
     const url = new URL(req.url, `http://${req.headers.host}`);
 
-    // 验证 token
+    // Authentication token
     const token = url.searchParams.get('token');
     if (token !== authToken) {
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
@@ -24,7 +24,7 @@ export async function handleVncUpgrade(req, socket, head, authToken) {
         return;
     }
 
-    // 获取 VNC 信息
+    // get VNC Information
     const vncInfo = await getVncInfo();
     if (!vncInfo || !vncInfo.enabled) {
         socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
@@ -32,7 +32,7 @@ export async function handleVncUpgrade(req, socket, head, authToken) {
         return;
     }
 
-    // 手动完成 WebSocket 握手
+    // Manually completed WebSocket Shake hands.
     const key = req.headers['sec-websocket-key'];
     if (!key) {
         socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
@@ -45,7 +45,7 @@ export async function handleVncUpgrade(req, socket, head, authToken) {
         .update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
         .digest('base64');
 
-    // 发送 WebSocket 握手响应
+    // Send WebSocket Shake hands and respond.
     socket.write(
         'HTTP/1.1 101 Switching Protocols\r\n' +
         'Upgrade: websocket\r\n' +
@@ -55,19 +55,19 @@ export async function handleVncUpgrade(req, socket, head, authToken) {
         '\r\n'
     );
 
-    // 连接到 VNC 服务器
+    // Connect to VNC server
     const vncSocket = net.createConnection({
         host: '127.0.0.1',
         port: vncInfo.port
     });
 
     vncSocket.on('error', (err) => {
-        console.error('[VNC Proxy] VNC 连接错误:', err.message);
+        console.error('[VNC Proxy] VNC Connection error:', err.message);
         socket.destroy();
     });
 
     vncSocket.on('connect', () => {
-        // 发送升级请求时可能附带的数据
+        // Data that may accompany requests for upgrades
         if (head && head.length > 0) {
             const data = decodeWebSocketFrame(head);
             if (data) vncSocket.write(data);
@@ -95,14 +95,14 @@ export async function handleVncUpgrade(req, socket, head, authToken) {
 
             const { data, bytesConsumed, opcode } = result;
 
-            // 关闭帧
+            // Close Frame
             if (opcode === 0x08) {
                 vncSocket.destroy();
                 socket.destroy();
                 return;
             }
 
-            // 二进制数据或文本
+            // Binary data or text
             if (data && data.length > 0) {
                 vncSocket.write(data);
             }
@@ -117,9 +117,9 @@ export async function handleVncUpgrade(req, socket, head, authToken) {
 }
 
 /**
- * 编码 WebSocket 帧（服务端发送，无掩码）
- * @param {Buffer} data - 要发送的数据
- * @returns {Buffer} WebSocket 帧
+ * Encoded WebSocket Frame (service-end dispatch, no mask))
+ * @param {Buffer} data - Data to be sent
+ * @returns {Buffer} WebSocket Frame
  */
 function encodeWebSocketFrame(data) {
     const length = data.length;
@@ -145,8 +145,8 @@ function encodeWebSocketFrame(data) {
 }
 
 /**
- * 解码 WebSocket 帧（客户端发送，有掩码）
- * @param {Buffer} buffer - 接收到的数据
+ * Decoding WebSocket Frame (Customs sent, masked))
+ * @param {Buffer} buffer - Data received
  * @returns {{data: Buffer, bytesConsumed: number, opcode: number} | null}
  */
 function decodeWebSocketFrame(buffer) {

@@ -1,58 +1,58 @@
 /**
- * @fileoverview 错误码表与中文消息映射模块
- * @description 统一定义服务器错误码及其对应的中文消息和 HTTP 状态码
+ * @fileoverview Error-code table and Chinese Message Map module
+ * @description Harmonize server error codes and their corresponding Chinese messages and HTTP Status Code
  */
 
 /**
- * 错误类型枚举 (OpenAI 标准)
+ * Enumeration of error type (OpenAI Standard)
  * @readonly
  * @enum {string}
  */
 export const ERROR_TYPES = {
-    /** 无效请求 */
+    /** Invalid request */
     INVALID_REQUEST: 'invalid_request_error',
-    /** 服务器错误 */
+    /** Server error */
     SERVER_ERROR: 'server_error',
-    /** 限流错误 */
+    /** flow-restriction error */
     RATE_LIMIT: 'rate_limit_error',
 };
 
 /**
- * 错误码枚举
+ * Error code count count
  * @readonly
  * @enum {string}
  */
 export const ERROR_CODES = {
     /** Invalid explicit command/configuration parameters. */
     INVALID_REQUEST_BODY: 'INVALID_REQUEST_BODY',
-    /** 未授权（Token 无效或缺失） */
+    /** Unauthorized (Token Invalid or missing) */
     UNAUTHORIZED: 'UNAUTHORIZED',
-    /** 浏览器未初始化 */
+    /** Browser Not Initialized */
     BROWSER_NOT_INITIALIZED: 'BROWSER_NOT_INITIALIZED',
-    /** 服务器繁忙（队列已满） */
+    /** Server busy (Queue full)) */
     SERVER_BUSY: 'SERVER_BUSY',
-    /** 请求参数缺少 messages */
+    /** Request parameters are missing messages */
     NO_MESSAGES: 'NO_MESSAGES',
-    /** messages 中缺少 role=user 的消息 */
+    /** messages Missing role=user Message. */
     NO_USER_MESSAGES: 'NO_USER_MESSAGES',
-    /** 图片数量超过限制 */
+    /** Number of pictures exceeded limit */
     TOO_MANY_IMAGES: 'TOO_MANY_IMAGES',
-    /** 模型无效/后端不支持 */
+    /** Model invalid/Backend not supported */
     INVALID_MODEL: 'INVALID_MODEL',
-    /** 该模型需要参考图 */
+    /** The model needs reference diagrams */
     IMAGE_REQUIRED: 'IMAGE_REQUIRED',
-    /** 该模型不支持图片输入 */
+    /** The model does not support image input */
     IMAGE_FORBIDDEN: 'IMAGE_FORBIDDEN',
-    /** 触发人机验证（reCAPTCHA） */
+    /** Trigger Machine Authentication (reCAPTCHA) */
     RECAPTCHA: 'RECAPTCHA',
-    /** 服务器内部错误 */
+    /** Internal server error */
     INTERNAL_ERROR: 'INTERNAL_ERROR',
-    /** 生成失败 */
+    /** generation failed */
     GENERATION_FAILED: 'GENERATION_FAILED',
 };
 
 /**
- * 错误详情映射表
+ * Error Details Map
  * @type {Record<string, {message: string, status: number, type: string}>}
  */
 const ERROR_DETAILS = {
@@ -124,68 +124,68 @@ const ERROR_DETAILS = {
 };
 
 /**
- * 获取错误消息
- * @param {string} code - 错误码
- * @returns {string} 中文错误消息
+ * Can not open message
+ * @param {string} code - Error Code
+ * @returns {string} Can not open message
  */
 export function getErrorMessage(code) {
     return ERROR_DETAILS[code]?.message || 'Unknown error';
 }
 
 /**
- * 获取错误对应的 HTTP 状态码
- * @param {string} code - 错误码
- * @returns {number} HTTP 状态码
+ * Retrieving errors HTTP Status Code
+ * @param {string} code - Error Code
+ * @returns {number} HTTP Status Code
  */
 export function getErrorStatus(code) {
     return ERROR_DETAILS[code]?.status || 500;
 }
 
 /**
- * 获取完整的错误详情
- * @param {string} code - 错误码
- * @returns {{message: string, status: number}} 错误详情
+ * Retrieving full error details
+ * @param {string} code - Error Code
+ * @returns {{message: string, status: number}} Error Details
  */
 export function getErrorDetails(code) {
     return ERROR_DETAILS[code] || { message: 'Unknown error', status: 500 };
 }
 
 // ==========================================
-// 适配器层错误码（从 constants.js 统一到此处）
+// Error code for adapter layer (from) constants.js Unite Here)
 // ==========================================
 
 /**
- * 适配器错误码
+ * Compatible Error Code
  * @readonly
  */
 export const ADAPTER_ERRORS = {
-    /** 页面已关闭 */
+    /** Page closed */
     PAGE_CLOSED: 'PAGE_CLOSED',
 
-    /** 页面崩溃 */
+    /** Page Crash */
     PAGE_CRASHED: 'PAGE_CRASHED',
 
-    /** 页面状态无效 */
+    /** Page Status Invalid */
     PAGE_INVALID: 'PAGE_INVALID',
 
-    /** 网络错误 */
+    /** Network error */
     NETWORK_ERROR: 'NETWORK_ERROR',
 
-    /** 超时错误 */
+    /** Timeout Error */
     TIMEOUT_ERROR: 'TIMEOUT_ERROR',
 
-    /** HTTP 错误 */
+    /** HTTP error */
     HTTP_ERROR: 'HTTP_ERROR',
 
-    /** 限流 */
+    /** Limited flow */
     RATE_LIMITED: 'RATE_LIMITED',
 
-    /** 需要验证码 */
+    /** Authentication code required */
     CAPTCHA_REQUIRED: 'CAPTCHA_REQUIRED',
 
-    /** 需要登录 */
+    /** Login Required */
     AUTH_REQUIRED: 'AUTH_REQUIRED',
 
-    /** 内容被阻止 (API/页面检测到错误关键词) */
+    /** Content is blocked (API/Page detected error keywords) */
     CONTENT_BLOCKED: 'CONTENT_BLOCKED',
 };

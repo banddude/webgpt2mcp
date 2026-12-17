@@ -1,5 +1,5 @@
 /**
- * @fileoverview zAI 文本生成适配器
+ * @fileoverview zAI Text Generation Adapter
  */
 
 import {
@@ -21,40 +21,40 @@ import {
 } from '../utils/index.js';
 import { logger } from '../../utils/logger.js';
 
-// zai.is 输入框选择器
+// zai.is Input Box Selector
 const INPUT_SELECTOR = '.tiptap.ProseMirror';
 
-// 入口 URL
+// entry point URL
 const TARGET_URL = 'https://zai.is/';
 
 /**
- * 处理 Discord OAuth2 登录流程
+ * Processing Discord OAuth2 Login Process
  * @param {import('playwright-core').Page} page
- * @returns {Promise<boolean>} 是否处理了登录
+ * @returns {Promise<boolean>} Whether login was processed or not
  */
 async function handleDiscordAuth(page) {
-    // 防止重复处理
+    // Prevention of duplicate processing
     if (isPageAuthLocked(page)) return false;
 
     const currentUrl = page.url();
 
-    // 1. 检查是否在 zai.is/auth 页面
+    // 1. Check if it's in zai.is/auth page
     if (currentUrl.includes('zai.is/auth')) {
         lockPageAuth(page);
-        logger.info('适配器', '[登录器(zai)] 检测到登录页面，正在处理 Discord 登录...');
+        logger.info('adapter', '[login handler(zai)] Login page detected, processing Discord login...');
 
         try {
-            // 等待页面加载完成，点击唯一的 button 标签
+            // Waiting for page loading to finish, only click button Label
             await page.waitForSelector('button', { timeout: 30000 });
             await safeClick(page, 'button', { bias: 'button' });
-            logger.info('适配器', '[登录器(zai)] 已点击登录按钮，等待跳转到 Discord...');
+            logger.info('adapter', '[login handler(zai)] Clicked to login button, waiting to jump to Discord...');
 
-            // 2. 等待跳转到 Discord OAuth2 授权页面
+            // 2. Waiting to jump to Discord OAuth2 Authorized Pages
             await page.waitForURL(url => url.href.includes('discord.com/oauth2/authorize'), { timeout: 60000 });
-            logger.info('适配器', '[登录器(zai)] 已到达 Discord 授权页面');
+            logger.info('adapter', '[login handler(zai)] Arrival Discord Authorized Pages');
 
-            // 3. 使用鼠标滚轮滚动 main 元素，直到授权按钮可用
-            // 授权按钮选择器: data-align="stretch" 的 div 中的最后一个按钮 (授权按钮在右边)
+            // 3. Scroll with Mouse Wheel main Element until authorized button is available
+            // Authorized Button Selector: data-align="stretch"  div Last button in (Authorized button on the right)
             const authorizeBtnSelector = 'div[data-align="stretch"] button:last-child';
 
             for (let i = 0; i < 15; i++) {
@@ -62,26 +62,26 @@ async function handleDiscordAuth(page) {
                 if (authorizeBtn) {
                     const isDisabled = await authorizeBtn.evaluate(el => el.disabled).catch(() => true);
                     if (!isDisabled) {
-                        logger.info('适配器', '[登录器(zai)] 授权按钮已可用，正在点击...');
+                        logger.info('adapter', '[login handler(zai)] Permission button is available, clicking...');
                         await sleep(300, 500);
                         await safeClick(page, authorizeBtn, { bias: 'button' });
                         break;
                     }
                 }
-                // 使用鼠标滚轮在 main 元素中滚动
+                // Use mouse wheel in main Scrolling in Elements
                 const mainElement = await page.$('main');
                 if (mainElement) {
                     const box = await mainElement.boundingBox();
                     if (box) {
-                        // 将鼠标移动到 main 元素中心并滚动
+                        // Move Mouse to main Element Center and Scroll
                         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
                         await page.mouse.wheel(0, 200);
                     }
                 }
             }
 
-            // 4. 等待跳转回 zai.is (不包含 auth 和 discord)
-            logger.info('适配器', '[登录器(zai)] 等待跳转回目标页面...');
+            // 4. Waiting to jump back zai.is (_Other Organiser auth and discord)
+            logger.info('adapter', '[login handler(zai)] Waiting to jump back to target page...');
             await page.waitForURL(url => {
                 const href = url.href;
                 return href.includes('zai.is') &&
@@ -89,12 +89,12 @@ async function handleDiscordAuth(page) {
                     !href.includes('discord.com');
             }, { timeout: 60000 });
 
-            logger.info('适配器', '[登录器(zai)] Discord 登录完成');
+            logger.info('adapter', '[login handler(zai)] Discord Login Completed');
             await sleep(500, 1000);
             unlockPageAuth(page);
             return true;
         } catch (err) {
-            logger.warn('适配器', `[登录器(zai)] Discord 登录处理失败: ${err.message}`);
+            logger.warn('adapter', `[login handler(zai)] Discord Login processing failed: ${err.message}`);
             unlockPageAuth(page);
         }
     }
@@ -104,18 +104,18 @@ async function handleDiscordAuth(page) {
 }
 
 /**
- * 从 content 中移除开头的 <details> 思考块
- * @param {string} content - 原始内容
- * @returns {string} 处理后的内容
+ * from content to remove the beginning <details> Thinking.
+ * @param {string} content - Original content
+ * @returns {string} Processed content
  */
 function extractTextContent(content) {
     if (!content) return '';
 
-    // 匹配开头的 <details type="reasoning" ...>...</details> 块
-    // 使用非贪婪匹配和 dotAll 模式 (s flag)
+    // Match the beginning <details type="reasoning"...>...</details> Blocks
+    // Use non-greed matching and dotAll Mode (s flag)
     const detailsPattern = /^<details\s+type="reasoning"[^>]*>[\s\S]*?<\/details>\s*/;
 
-    // 移除开头的 details 块，返回剩余内容
+    // Remove the beginning details Blocks, return the rest
     const result = content.replace(detailsPattern, '').trim();
 
     return result;
@@ -123,44 +123,44 @@ function extractTextContent(content) {
 
 
 /**
- * 生成文本
- * @param {object} context - 浏览器上下文 { page, client, config }
- * @param {string} prompt - 提示词
- * @param {string[]} imgPaths - 参考图片路径数组
- * @param {string} modelId - 模型 ID
- * @param {object} meta - 日志元数据
- * @returns {Promise<{text?: string, error?: string}>} 生成结果
+ * Generate text
+ * @param {object} context - Browser Context { page, client, config }
+ * @param {string} prompt - prompt
+ * @param {string[]} imgPaths - Reference picture path array
+ * @param {string} modelId - model ID
+ * @param {object} meta - log metadata
+ * @returns {Promise<{text?: string, error?: string}>} Generate Results
  */
 async function generate(context, prompt, imgPaths, modelId, meta = {}) {
     const { page, config } = context;
     const waitTimeout = config?.backend?.pool?.waitTimeout ?? 120000;
 
     try {
-        // 开启新对话 - 先等待可能正在进行的登录处理完成
+        // Start a new conversation - Wait for possible ongoing login processing to be completed
         await waitForPageAuth(page);
 
-        logger.info('适配器', '开启新会话', meta);
+        logger.info('adapter', 'Open New Session', meta);
         await gotoWithCheck(page, TARGET_URL);
 
-        // 如果触发了登录跳转，等待全局处理器完成
+        // If the login jump is triggered, wait for the global processor to be completed
         await waitForPageAuth(page);
 
-        // 1. 等待输入框加载
-        logger.debug('适配器', '正在寻找输入框...', meta);
+        // 1. Waiting for input box to load
+        logger.debug('adapter', 'Looking for input box...', meta);
         await waitForInput(page, INPUT_SELECTOR, { click: false });
 
-        // 2. 上传图片 (如果有多张图片，会一张一张上传，每次都是 v1/files POST 请求)
+        // 2. Upload pictures (If there's another picture, it'll be uploaded. Every time. v1/files POST request)
         if (imgPaths && imgPaths.length > 0) {
             const expectedUploads = imgPaths.length;
             let uploadedCount = 0;
 
-            logger.info('适配器', `开始上传 ${expectedUploads} 张图片`, meta);
+            logger.info('adapter', `Start Uploading ${expectedUploads} images`, meta);
             await pasteImages(page, INPUT_SELECTOR, imgPaths, {
                 uploadValidator: (response) => {
                     const url = response.url();
                     if (response.status() === 200 && url.includes('v1/files')) {
                         uploadedCount++;
-                        logger.info('适配器', `图片上传进度: ${uploadedCount}/${expectedUploads}`, meta);
+                        logger.info('adapter', `Image Upload Progress: ${uploadedCount}/${expectedUploads}`, meta);
                         if (uploadedCount >= expectedUploads) {
                             return true;
                         }
@@ -169,44 +169,44 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
                 }
             }, meta);
 
-            logger.info('适配器', '图片上传完成', meta);
+            logger.info('adapter', 'Image upload complete', meta);
         }
 
-        // 3. 输入提示词
-        logger.info('适配器', '输入提示词...', meta);
+        // 3. enter prompt
+        logger.info('adapter', 'enter prompt...', meta);
         await safeClick(page, INPUT_SELECTOR, { bias: 'input' });
         await humanType(page, INPUT_SELECTOR, prompt);
 
-        // 4. 通过 UI 交互选择模型
+        // 4. Pass. UI Interactive selection model
         const modelConfig = manifest.models.find(m => m.id === modelId);
         const targetModel = modelConfig?.codeName || modelId;
 
-        logger.debug('适配器', `正在选择模型: ${targetModel}`, meta);
+        logger.debug('adapter', `Selecting model: ${targetModel}`, meta);
 
-        // 点击 "Select a models" 按钮
+        // Click "Select a models" button
         const selectModelBtn = page.getByRole('button', { name: 'Select a model' });
         await selectModelBtn.waitFor({ timeout: 5000 });
         await safeClick(page, selectModelBtn, { bias: 'button' });
         await sleep(300, 500);
 
-        // 在 "Search In Models" 文本框中输入模型名称
+        // Yes. "Search In Models" Enter the model name in the text box
         const searchInput = page.getByRole('textbox', { name: 'Search In Models' });
         await searchInput.waitFor({ timeout: 5000 });
         await searchInput.fill(targetModel);
         await sleep(300, 500);
 
-        // 按回车确认选择
+        // Make sure you're on your way back.
         await searchInput.press('Enter');
 
-        logger.info('适配器', `已选择模型: ${targetModel}`, meta);
+        logger.info('adapter', `Selected Model: ${targetModel}`, meta);
 
-        // 5. 发送提示词
-        logger.debug('适配器', '发送提示词...', meta);
+        // 5. send prompt
+        logger.debug('adapter', 'send prompt...', meta);
         await safeClick(page, 'button[type="submit"]', { bias: 'button' });
 
-        logger.info('适配器', '等待生成结果中...', meta);
+        logger.info('adapter', 'Waiting to produce results...', meta);
 
-        // 6. 等待 v1/chats/new 响应 (状态码 200 且响应体中有 id)
+        // 6. waiting v1/chats/new response (Status Code 200 And it's in the responder. id)
         let chatsNewResponse;
         try {
             chatsNewResponse = await waitApiResponse(page, {
@@ -221,26 +221,26 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
             throw e;
         }
 
-        // 检查 chats/new 响应
+        // check chats/new response
         const httpError = normalizeHttpError(chatsNewResponse);
         if (httpError) {
-            logger.error('适配器', `创建对话失败: ${httpError.error}`, meta);
-            return { error: `创建对话失败: ${httpError.error}` };
+            logger.error('adapter', `Failed to create dialogue: ${httpError.error}`, meta);
+            return { error: `Failed to create dialogue: ${httpError.error}` };
         }
 
         try {
             const chatsNewBody = await chatsNewResponse.json();
             if (!chatsNewBody.id) {
-                logger.error('适配器', '创建对话响应中没有无 id', meta);
-                return { error: '创建对话响应中没有 id' };
+                logger.error('adapter', 'No response to creating dialogue id', meta);
+                return { error: 'No response to creating dialogue id' };
             }
-            logger.debug('适配器', `对话创建成功, id: ${chatsNewBody.id}`, meta);
+            logger.debug('adapter', `Dialogue was created successfully, id: ${chatsNewBody.id}`, meta);
         } catch (e) {
-            logger.error('适配器', '解析 chats/new 响应失败', { ...meta, error: e.message });
-            return { error: '解析对话响应失败' };
+            logger.error('adapter', 'parse chats/new Failed to respond', {...meta, error: e.message });
+            return { error: 'Parsing the dialogue response failed' };
         }
 
-        // 7. 等待 chat/completions 响应 (状态码 200 且 status: true)
+        // 7. waiting chat/completions response (Status Code 200 and status: true)
         let completionsResponse;
         try {
             completionsResponse = await waitApiResponse(page, {
@@ -258,24 +258,24 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
 
         const completionsHttpError = normalizeHttpError(completionsResponse);
         if (completionsHttpError) {
-            logger.error('适配器', `生成请求失败: ${completionsHttpError.error}`, meta);
-            return { error: `生成请求失败: ${completionsHttpError.error}` };
+            logger.error('adapter', `Failed to generate request: ${completionsHttpError.error}`, meta);
+            return { error: `Failed to generate request: ${completionsHttpError.error}` };
         }
 
         try {
             const completionsBody = await completionsResponse.json();
             if (!completionsBody.status) {
-                logger.error('适配器', '生成响应 status 不为 true', meta);
-                return { error: '生成失败，响应状态异常' };
+                logger.error('adapter', 'Generate Response status No, it\'s not. true', meta);
+                return { error: 'Failed to generate response status.' };
             }
-            logger.debug('适配器', '生成请求成功', meta);
+            logger.debug('adapter', 'Generate request successfully', meta);
         } catch (e) {
-            logger.error('适配器', '解析 completions 响应失败', { ...meta, error: e.message });
-            return { error: '解析生成响应失败' };
+            logger.error('adapter', 'parse completions Failed to respond', {...meta, error: e.message });
+            return { error: 'Parsing to generate response failed' };
         }
 
-        // 8. 等待 chat/completed 响应，从中提取文本内容
-        logger.debug('适配器', '正在等待完成响应...', meta);
+        // 8. waiting chat/completed Reply, extract text from it
+        logger.debug('adapter', 'Waiting for a complete response...', meta);
 
         let completedResponse;
         try {
@@ -290,71 +290,71 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
             const pageError = normalizePageError(e, meta);
             if (pageError) {
                 if (e.name === 'TimeoutError') {
-                    return { error: '等待完成响应超时 (120秒)' };
+                    return { error: 'Waiting for response timeout (120 sec)' };
                 }
                 return pageError;
             }
             throw e;
         }
 
-        // 解析 chat/completed 响应
+        // parse chat/completed response
         let completedBody;
         try {
             completedBody = await completedResponse.json();
         } catch (e) {
-            logger.error('适配器', '解析 chat/completed 响应失败', { ...meta, error: e.message });
-            return { error: '解析完成响应失败' };
+            logger.error('adapter', 'parse chat/completed Failed to respond', {...meta, error: e.message });
+            return { error: 'Failed to parse response completed' };
         }
 
-        // 在 messages 数组中查找匹配的消息 (id 与响应体的 id 相同)
+        // Yes. messages Find matching messages in arrays (id And the responder. id Same)
         const targetMessage = (completedBody.messages || []).find(msg => msg.id === completedBody.id);
         if (!targetMessage) {
-            logger.error('适配器', `未找到匹配的消息`, meta);
-            return { error: '未找到匹配的消息' };
+            logger.error('adapter', `No matching messages found`, meta);
+            return { error: 'No matching messages found' };
         }
 
-        // 检查 content
+        // check content
         const content = targetMessage.content;
         if (!content || content.trim() === '') {
-            logger.warn('适配器', '回复内容为空可能触发违规/限流', meta);
-            return { error: '回复内容为空可能触发违规/限流' };
+            logger.warn('adapter', 'It\'s empty. It could trigger a violation./Limited flow', meta);
+            return { error: 'It\'s empty. It could trigger a violation./Limited flow' };
         }
 
-        // 提取文本内容 (移除开头的 <details> 思考块)
+        // Extract text contents (Remove the beginning <details> Thinking.)
         const textContent = extractTextContent(content);
         if (!textContent) {
-            logger.warn('适配器', '提取文本内容为空', meta);
-            return { error: '提取文本内容为空' };
+            logger.warn('adapter', 'Extract text as empty', meta);
+            return { error: 'Extract text as empty' };
         }
 
-        logger.info('适配器', `已提取文本内容 (${textContent.length} 字符)`, meta);
-        logger.info('适配器', '文本生成完成，任务完成', meta);
+        logger.info('adapter', `Extracted text content (${textContent.length} characters)`, meta);
+        logger.info('adapter', 'Text generation complete. Task completed.', meta);
         return { text: textContent };
 
     } catch (err) {
-        // 顶层错误处理
+        // Top Level Error Processing
         const pageError = normalizePageError(err, meta);
         if (pageError) return pageError;
 
-        logger.error('适配器', '生成任务失败', { ...meta, error: err.message });
-        return { error: `生成任务失败: ${err.message}` };
+        logger.error('adapter', 'task generation failed', {...meta, error: err.message });
+        return { error: `task generation failed: ${err.message}` };
     } finally { }
 }
 
 /**
- * 适配器 manifest
+ * adapter manifest
  */
 export const manifest = {
     id: 'zai_is_text',
-    displayName: 'zAI (文本生成)',
-    description: '使用 zAI 平台生成文本，支持多种大语言模型。需要 Discord 账户登录授权。',
+    displayName: 'zAI (text generation)',
+    description: 'use zAI The platform generates text to support multiple language models. Discord Account login authorization.',
 
-    // 入口 URL
+    // entry point URL
     getTargetUrl(config, workerConfig) {
         return TARGET_URL;
     },
 
-    // 模型列表 - 文本生成模型
+    // model list - Text Generation Model
     models: [
         { id: 'glm-4.6', codeName: 'GLM 4.6', imagePolicy: 'optional' },
         { id: 'gemini-3-pro-preview', codeName: 'Gemini 3 Pro Preview', imagePolicy: 'optional' },
@@ -375,9 +375,9 @@ export const manifest = {
         { id: 'kimi-k2-thinking', codeName: 'Kimi K2 Thinking', imagePolicy: 'optional' },
     ],
 
-    // 导航处理器
+    // Navigation processor
     navigationHandlers: [handleDiscordAuth],
 
-    // 核心文本生成方法
+    // Core Text Generation Method
     generate
 };

@@ -1,6 +1,6 @@
 /**
- * @fileoverview 任务队列管理模块
- * @description 负责请求队列、并发控制和心跳机制，适配 Pool 模式架构
+ * @fileoverview Task Queue Management Module
+ * @description Be responsible for requesting queues, co-opt control and heartbeat mechanisms, and fit. Pool Model structure
  */
 
 import { logger } from '../utils/logger.js';
@@ -19,52 +19,52 @@ import { createRecord, updateRecord, processResponseMedia } from '../utils/histo
 
 /**
  * @typedef {object} TaskContext
- * @property {import('http').IncomingMessage} req - HTTP 请求对象
- * @property {import('http').ServerResponse} res - HTTP 响应对象
- * @property {string} prompt - 用户提示词
- * @property {string[]} imagePaths - 图片路径列表
- * @property {string|null} modelId - 模型 ID
- * @property {string|null} modelName - 模型名称
- * @property {string} id - 请求唯一标识
- * @property {boolean} isStreaming - 是否流式请求
+ * @property {import('http').IncomingMessage} req - HTTP Requested object
+ * @property {import('http').ServerResponse} res - HTTP Response Object
+ * @property {string} prompt - User hints
+ * @property {string[]} imagePaths - Picture Path List
+ * @property {string|null} modelId - model ID
+ * @property {string|null} modelName - Model Name
+ * @property {string} id - Request unique identifier
+ * @property {boolean} isStreaming - Whether or not to flow requests
  */
 
 /**
  * @typedef {object} QueueConfig
- * @property {number} maxConcurrent - 最大并发数
- * @property {number} maxQueueSize - 最大队列大小
- * @property {string} keepaliveMode - 心跳模式 ('comment' | 'content')
+ * @property {number} maxConcurrent - Maximum simultaneous number
+ * @property {number} maxQueueSize - Maximum Queue Size
+ * @property {string} keepaliveMode - Heart beat mode ('comment' | 'content')
  */
 
 /**
  * @typedef {object} PoolContext
- * @property {import('../backend/pool.js').PoolManager} poolManager - Pool 管理器
- * @property {object} config - 配置对象
+ * @property {import('../backend/pool.js').PoolManager} poolManager - Pool manager
+ * @property {object} config - Configure Object
  */
 
 /**
- * 创建任务队列管理器
- * @param {QueueConfig} queueConfig - 队列配置
- * @param {object} callbacks - 回调函数
- * @param {Function} callbacks.initBrowser - 初始化 Pool 函数
- * @param {Function} callbacks.generate - 生成图片函数
- * @param {object} callbacks.config - 配置对象
- * @param {Function} [callbacks.navigateToMonitor] - 监控导航函数
- * @param {Function} [callbacks.getCookies] - 获取 Cookies 函数
- * @returns {object} 队列管理器
+ * Create Task Queue Manager
+ * @param {QueueConfig} queueConfig - Queue Configuration
+ * @param {object} callbacks - Revert Functions
+ * @param {Function} callbacks.initBrowser - initialization Pool Functions
+ * @param {Function} callbacks.generate - Generate a picture function
+ * @param {object} callbacks.config - Configure Object
+ * @param {Function} [callbacks.navigateToMonitor] - Monitor Navigation Functions
+ * @param {Function} [callbacks.getCookies] - get Cookies Functions
+ * @returns {object} Queue Manager
  */
 export function createQueueManager(queueConfig, callbacks) {
     const { maxConcurrent, queueBuffer, keepaliveMode } = queueConfig;
     const { initBrowser, generate, config, navigateToMonitor, getCookies } = callbacks;
 
-    // 计算有效队列大小：0 表示不限制，否则为 maxConcurrent + buffer
+    // Calculates a valid queue size:0 indicates no limit, otherwise is maxConcurrent + buffer
     const effectiveQueueSize = queueBuffer === 0 ? Infinity : (maxConcurrent + queueBuffer);
 
     /** @type {TaskContext[]} */
     const queue = [];
 
     /** @type {TaskContext[]} */
-    const processingTasks = [];  // 跟踪正在处理的任务
+    const processingTasks = [];  // Following up on ongoing tasks
 
     /** @type {number} */
     let processingCount = 0;
@@ -73,8 +73,8 @@ export function createQueueManager(queueConfig, callbacks) {
     let poolContext = null;
 
     /**
-     * 清理任务临时文件
-     * @param {TaskContext} task - 任务上下文
+     * Clear Task Temporary File
+     * @param {TaskContext} task - Task Context
      */
     async function cleanupTask(task) {
         if (task?.imagePaths) {
@@ -83,23 +83,23 @@ export function createQueueManager(queueConfig, callbacks) {
                 try {
                     await fs.unlink(p);
                 } catch (e) {
-                    logger.debug('服务器', `临时文件清理失败: ${p}`);
+                    logger.debug('server', `Temporary file cleanup failed: ${p}`);
                 }
             }
         }
     }
 
     /**
-     * 处理单个任务
-     * @param {TaskContext} task - 任务上下文
+     * Deal with individual tasks
+     * @param {TaskContext} task - Task Context
      */
     async function processTask(task) {
         const { res, prompt, imagePaths, modelId, modelName, id, isStreaming, reasoning, conversationUrl } = task;
         const startTime = Date.now();
 
-        logger.info('服务器', '[队列] 开始处理任务', { id, remaining: queue.length });
+        logger.info('server', '[queue] Start the task.', { id, remaining: queue.length });
 
-        // 创建历史记录
+        // Create History
         try {
             createRecord({
                 id,
@@ -111,10 +111,10 @@ export function createQueueManager(queueConfig, callbacks) {
                 status: 'pending'
             });
         } catch (e) {
-            logger.debug('服务器', `创建历史记录失败: ${e.message}`);
+            logger.debug('server', `Failed to create history: ${e.message}`);
         }
 
-        // 启动心跳（流式请求）
+        // Start heart beat (flow request))
         let heartbeatInterval = null;
         if (isStreaming) {
             heartbeatInterval = setInterval(() => {
@@ -127,20 +127,20 @@ export function createQueueManager(queueConfig, callbacks) {
         }
 
         try {
-            // 确保 Pool 已初始化
+            // Ensure Pool Initialized
             if (!poolContext) {
                 poolContext = await initBrowser(config);
             }
 
-            // 调用核心生图逻辑 (通过 Pool 分发)
+            // Call Nucleus Logic (Pass. Pool Distribution)
             const result = await generate(poolContext, prompt, imagePaths, modelId, { id, reasoning, conversationUrl });
 
-            // 清除心跳
+            // Clear the heartbeat.
             if (heartbeatInterval) clearInterval(heartbeatInterval);
 
-            // 处理结果
+            // Process Results
             if (result.error) {
-                // 生成失败：记录统计和历史
+                // Failed to generate: Record statistics and history
                 await incrementFailed();
                 try {
                     updateRecord(id, {
@@ -149,7 +149,7 @@ export function createQueueManager(queueConfig, callbacks) {
                         durationMs: Date.now() - startTime
                     });
                 } catch (e) {
-                    logger.debug('服务器', `更新历史记录失败: ${e.message}`);
+                    logger.debug('server', `Failed to update history: ${e.message}`);
                 }
                 sendApiError(res, {
                     code: ERROR_CODES.GENERATION_FAILED,
@@ -160,38 +160,38 @@ export function createQueueManager(queueConfig, callbacks) {
                 return;
             }
 
-            // 生成成功
+            // Generate successfully
             let finalContent = '';
-            let reasoningContent = null;  // 思考过程内容
-            let historyResponseText = '';  // 历史记录中存储的文本（不含 base64）
+            let reasoningContent = null;  // Content of the process of reflection
+            let historyResponseText = '';  // Text stored in historical records (excluding base64)
 
             if (result.image) {
-                // 判断是否开启 Markdown 格式
+                // Let's see if it's open. Markdown format
                 const imageMarkdown = config?.server?.imageMarkdown || false;
                 if (imageMarkdown) {
                     finalContent = `![generated](${result.image})`;
                 } else {
                     finalContent = result.image;
                 }
-                // 历史记录只存原始 URL，不存 base64
+                // Historic records are original only. URL, No, I don't. base64
                 historyResponseText = result.imageUrl || '';
             } else {
-                finalContent = result.text || '生成失败';
+                finalContent = result.text || 'generation failed';
                 historyResponseText = result.text || '';
             }
 
-            // 提取思考过程（如果有）
+            // Extracting the process of reflection (if any))
             if (result.reasoning) {
                 reasoningContent = result.reasoning;
             }
 
-            // 提取会话 URL（如果有）
+            // Extract Session URL(If there is one...)
             const resultConvUrl = result.conversationUrl || null;
 
-            logger.info('服务器', '结果已准备就绪', { id });
+            logger.info('server', 'The results are ready.', { id });
             await incrementSuccess();
 
-            // 更新历史记录（异步处理媒体，不阻塞响应）
+            // Update historical records (show media without blocking response))
             processResponseMedia(result, id).then(responseMedia => {
                 try {
                     updateRecord(id, {
@@ -202,30 +202,30 @@ export function createQueueManager(queueConfig, callbacks) {
                         durationMs: Date.now() - startTime
                     });
                 } catch (e) {
-                    logger.debug('服务器', `更新历史记录失败: ${e.message}`);
+                    logger.debug('server', `Failed to update history: ${e.message}`);
                 }
             }).catch(e => {
-                logger.debug('服务器', `处理响应媒体失败: ${e.message}`);
+                logger.debug('server', `Failed to process response media: ${e.message}`);
             });
 
-            // 发送成功响应
-            logger.info('服务器', '准备发送响应...', { id, isStreaming, contentLength: finalContent.length, hasReasoning: !!reasoningContent });
+            // Send a successful response
+            logger.info('server', 'Prepare to send a response....', { id, isStreaming, contentLength: finalContent.length, hasReasoning:!!reasoningContent });
             if (isStreaming) {
                 const chunk = buildChatCompletionChunk(finalContent, modelName, 'stop', reasoningContent, resultConvUrl);
                 sendSse(res, chunk);
                 sendSseDone(res);
-                logger.info('服务器', '流式响应已结束', { id });
+                logger.info('server', 'Fluid response is over.', { id });
             } else {
                 const response = buildChatCompletion(finalContent, modelName, reasoningContent, resultConvUrl);
                 sendJson(res, 200, response);
-                logger.info('服务器', 'JSON 响应已发送', { id });
+                logger.info('server', 'JSON Reply sent', { id });
             }
 
         } catch (err) {
-            // 清除心跳
+            // Clear the heartbeat.
             if (heartbeatInterval) clearInterval(heartbeatInterval);
 
-            // 记录失败统计和历史
+            // Record failures in statistics and history
             await incrementFailed();
             try {
                 updateRecord(id, {
@@ -234,9 +234,9 @@ export function createQueueManager(queueConfig, callbacks) {
                     durationMs: Date.now() - startTime
                 });
             } catch (e) {
-                logger.debug('服务器', `更新历史记录失败: ${e.message}`);
+                logger.debug('server', `Failed to update history: ${e.message}`);
             }
-            logger.error('服务器', '任务处理失败', { id, error: err.message });
+            logger.error('server', 'Job processing failed', { id, error: err.message });
             sendApiError(res, {
                 code: ERROR_CODES.INTERNAL_ERROR,
                 message: err.message,
@@ -246,40 +246,40 @@ export function createQueueManager(queueConfig, callbacks) {
     }
 
     /**
-     * 处理队列中的任务
+     * Deal Queue Tasks
      */
     async function processQueue() {
-        // 如果正在处理的任务已满，或队列为空，则停止
+        // Stop if the task is completed or the team is empty
         if (processingCount >= maxConcurrent || queue.length === 0) {
-            // 队列空闲时，触发监控跳转
+            // Queue free, trigger surveillance jump
             if (processingCount === 0 && queue.length === 0 && navigateToMonitor) {
                 navigateToMonitor().catch(() => { });
             }
             return;
         }
 
-        // 取出下一个任务
+        // Check out the next task
         const task = queue.shift();
         processingCount++;
-        processingTasks.push(task);  // 添加到处理中列表
+        processingTasks.push(task);  // Add to processing list
 
         try {
             await processTask(task);
         } finally {
-            // 从处理中列表移除
+            // Remove from processing list
             const idx = processingTasks.indexOf(task);
             if (idx !== -1) processingTasks.splice(idx, 1);
-            // 清理临时文件
+            // Clear temporary files
             cleanupTask(task);
             processingCount--;
-            // 递归处理下一个任务
+            // Recursively handle the next task
             processQueue();
         }
     }
 
     /**
-     * 添加任务到队列
-     * @param {TaskContext} task - 任务上下文
+     * Add Queue Tasks
+     * @param {TaskContext} task - Task Context
      */
     function addTask(task) {
         queue.push(task);
@@ -287,7 +287,7 @@ export function createQueueManager(queueConfig, callbacks) {
     }
 
     /**
-     * 获取当前队列状态
+     * Get Current Queue Status
      * @returns {{queueLength: number, processing: number, total: number}}
      */
     function getStatus() {
@@ -299,7 +299,7 @@ export function createQueueManager(queueConfig, callbacks) {
     }
 
     /**
-     * 获取详细队列状态（包含任务列表）
+     * Fetch Detailed Queue Status (includes task list))
      * @returns {{processing: object[], waiting: object[]}}
      */
     function getDetailedStatus() {
@@ -318,7 +318,7 @@ export function createQueueManager(queueConfig, callbacks) {
     }
 
     /**
-     * 检查是否可以接受新请求（非流式）
+     * Check for new requests accepted (non-flow))
      * @returns {boolean}
      */
     function canAcceptNonStreaming() {
@@ -326,12 +326,12 @@ export function createQueueManager(queueConfig, callbacks) {
     }
 
     /**
-     * 初始化 Pool
+     * initialization Pool
      * @returns {Promise<PoolContext>}
      */
     async function initializePool() {
         poolContext = await initBrowser(config);
-        // 初始化完成后，触发首次监控跳转
+        // After initialization complete, trigger first surveillance jump
         if (navigateToMonitor) {
             navigateToMonitor().catch(() => { });
         }
@@ -339,7 +339,7 @@ export function createQueueManager(queueConfig, callbacks) {
     }
 
     /**
-     * 获取 Pool 上下文
+     * get Pool Context
      * @returns {PoolContext|null}
      */
     function getPoolContext() {
@@ -347,14 +347,14 @@ export function createQueueManager(queueConfig, callbacks) {
     }
 
     /**
-     * 获取指定 Worker 的 Cookies (代理到后端)
-     * @param {string} [workerName] - Worker 名称
-     * @param {string} [domain] - 域名
+     * Get Assigned Worker  Cookies (Proxy to Backend)
+     * @param {string} [workerName] - Worker name
+     * @param {string} [domain] - Domain Name
      * @returns {Promise<{worker: string, cookies: object[]}>}
      */
     async function getWorkerCookies(workerName, domain) {
         if (!getCookies) {
-            throw new Error('getCookies 回调未注册');
+            throw new Error('getCookies Callback Unregistered');
         }
         return await getCookies(workerName, domain);
     }

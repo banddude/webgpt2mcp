@@ -3,10 +3,10 @@
 import http from 'http';
 import { execSync } from 'node:child_process';
 
-// ==================== 启动前自检 ====================
+// ==================== Self-check before startup ====================
 import { runPreflight } from './preflight.js';
 runPreflight();
-// ==================== 加载其他依赖 ====================
+// ==================== Loading Other Dependencies ====================
 const { getBackend } = await import('../backend/index.js');
 const { logger } = await import('../utils/logger.js');
 const { createQueueManager, createGlobalRouter } = await import('./index.js');
@@ -14,26 +14,26 @@ const { isUnderSupervisor } = await import('../utils/ipc.js');
 const { loadTodayStats } = await import('../utils/stats.js');
 const { initHistoryDb } = await import('../utils/history.js');
 
-// ==================== 初始化配置 ====================
+// ==================== Initialise Configuration ====================
 
 /**
- * 从统一后端获取配置和函数
+ * Retrieving configurations and functions from a unified backend
  */
 let backend;
 try {
     backend = getBackend();
 } catch (err) {
-    logger.error('服务器', '配置加载失败', { error: err.message });
-    logger.error('服务器', '请先初始化配置：复制 config.example.yaml 为 config.yaml');
-    process.exit(78);  // 使用 78 退出码，supervisor 不会自动重启
+    logger.error('server', 'Configure Load Failed', { error: err.message });
+    logger.error('server', 'Initialize configuration first: copy config.example.yaml Yes. config.yaml');
+    process.exit(78);  // use 78 Exit Code,supervisor Do not automatically restart
 }
 
 const { config, initBrowser, TEMP_DIR } = backend;
 
-/** @type {number} 服务器端口 */
+/** @type {number} Server Port */
 const PORT = config.server?.port || 3000;
 
-/** @type {string} 认证令牌 */
+/** @type {string} Authenticate tokens */
 const AUTH_TOKEN = config.server?.auth;
 
 // Browser initialization and exclusive ownership, with no generation queue.
@@ -42,18 +42,18 @@ const queueManager = createQueueManager({}, {
     getCookies: backend.getCookies ? (workerName, domain) => backend.getCookies(workerName, domain) : null,
 });
 
-// ==================== 创建路由 ====================
+// ==================== Create route ====================
 
 /**
- * 检测是否为登录模式
+ * Checking for login mode
  */
 const isLoginMode = process.argv.some(arg => arg.startsWith('-login'));
 
 /**
- * 安全模式状态
- * 当 Pool 初始化失败时进入安全模式，此时：
- * - HTTP 服务器正常启动
- * - Admin API 和 WebUI 可用
+ * Security Mode Status
+ * ♪ When ♪ Pool Enter security mode when initialization fails, at which point:
+ * - HTTP Server is active.
+ * - Admin API and WebUI Available
  * - Browser commands report unavailable
  */
 let safeMode = false;
@@ -82,8 +82,8 @@ function oneshotScheduleClose(pathname) {
         // schedules its own close on finish/close, so one-shot still lands 3s after the
         // last browser work instead of under it.
         if (queueManager.isControlLocked?.()) return;
-        try { await queueManager.resetPool?.(); logger.info('服务器', 'ONESHOT: browser closed after call'); }
-        catch (e) { logger.warn('服务器', `ONESHOT close failed: ${e.message}`); }
+        try { await queueManager.resetPool?.(); logger.info('server', 'ONESHOT: browser closed after call'); }
+        catch (e) { logger.warn('server', `ONESHOT close failed: ${e.message}`); }
     }, ONESHOT_CLOSE_DELAY_MS);
 }
 // ONESHOT backstop: whatever launched the browser (a path the hook does not match, a WebSocket
@@ -94,8 +94,8 @@ function oneshotSweepOrphans() {
         const pids = execSync('pgrep -x camoufox-bin || true', { encoding: 'utf8' }).split(/\s+/).filter(Boolean);
         if (pids.length === 0) return;
         for (const pid of pids) { try { process.kill(Number(pid), 'SIGTERM'); } catch { /* already gone */ } }
-        logger.warn('服务器', `ONESHOT: killed ${pids.length} orphan browser process(es): ${pids.join(',')}`);
-    } catch (e) { logger.warn('服务器', `ONESHOT orphan sweep failed: ${e.message}`); }
+        logger.warn('server', `ONESHOT: killed ${pids.length} orphan browser process(es): ${pids.join(',')}`);
+    } catch (e) { logger.warn('server', `ONESHOT orphan sweep failed: ${e.message}`); }
 }
 const ONESHOT_IDLE_MS = Number(process.env.WEBGPT2MCP_IDLE_CLOSE_MS || 90000);
 let oneshotLastActivity = Date.now();
@@ -114,8 +114,8 @@ setInterval(async () => {
         // schedules the normal debounced close.
         if (queueManager.isControlLocked?.()) return;
         await queueManager.resetPool?.();
-        logger.info('服务器', `ONESHOT: browser closed after ${Math.round(ONESHOT_IDLE_MS/1000)}s idle`);
-    } catch (e) { logger.warn('服务器', `ONESHOT idle close failed: ${e.message}`); }
+        logger.info('server', `ONESHOT: browser closed after ${Math.round(ONESHOT_IDLE_MS/1000)}s idle`);
+    } catch (e) { logger.warn('server', `ONESHOT idle close failed: ${e.message}`); }
 }, 15000).unref?.();
 function handleRequest(req, res) {
     let pathname = '';
@@ -127,27 +127,27 @@ function handleRequest(req, res) {
     return routedRequest(req, res);
 }
 
-// ==================== 启动服务器 ====================
+// ==================== Start Server ====================
 
 /**
- * 启动 HTTP 服务器
+ * start HTTP server
  * @returns {Promise<void>}
  */
 async function startServer() {
-    // 加载今日统计
+    // Load Statistics for Today
     await loadTodayStats();
 
-    // 初始化历史记录数据库
+    // Initialization of the historical records database
     try {
         await initHistoryDb();
     } catch (err) {
-        logger.warn('服务器', '历史记录数据库初始化失败，功能可能不可用', { error: err.message });
+        logger.warn('server', 'Initialization of historical records database failed, and functionality may not be available', { error: err.message });
     }
 
-    // 登录模式提示
+    // Login Mode Hint
     if (isLoginMode) {
-        logger.info('服务器', '登录模式已就绪，请在浏览器中完成登录操作');
-        logger.info('服务器', '完成后可直接关闭浏览器窗口或按 Ctrl+C 退出');
+        logger.info('server', 'Login mode is in place, please complete the login in the browser');
+        logger.info('server', 'You can close the browser window directly after completion or press Ctrl+C Exit');
     }
 
     // ONESHOT (Mike, 2026-09-17): the browser is launched on the first tool call and
@@ -155,21 +155,21 @@ async function startServer() {
     try {
         if (process.env.WEBGPT2MCP_EAGER_BROWSER === '1') await queueManager.initializePool();
     } catch (err) {
-        logger.error('服务器', '工作池初始化失败', { error: err.message });
-        logger.warn('服务器', '进入安全模式：WebUI and Admin API remain available; browser commands require recovery');
-        logger.warn('服务器', '请通过 配置文件或者 WebUI 修改正确的配置后重启服务');
+        logger.error('server', 'Initialization of work pool failed', { error: err.message });
+        logger.warn('server', 'Access to secure mode:WebUI and Admin API remain available; browser commands require recovery');
+        logger.warn('server', 'Please pass. Profile or WebUI Restart service after changing the correct configuration');
         safeMode = true;
         safeModeReason = err.message;
     }
 
-    // 创建并启动 HTTP 服务器
+    // Create and start HTTP server
     const server = http.createServer(handleRequest);
 
-    // 处理 WebSocket 升级请求（VNC 代理）
+    // Processing WebSocket Requests for promotion (VNC proxy)
     server.on('upgrade', async (req, socket, head) => {
         const url = new URL(req.url, `http://${req.headers.host}`);
 
-        // 只处理 /admin/vnc 路径
+        // Handle Only /admin/vnc Path
         if (url.pathname === '/admin/vnc') {
             const { handleVncUpgrade } = await import('./api/admin/vncProxy.js');
             await handleVncUpgrade(req, socket, head, AUTH_TOKEN);
@@ -179,13 +179,13 @@ async function startServer() {
     });
 
     server.listen(PORT, () => {
-        const mode = isUnderSupervisor() ? 'Supervisor 托管' : '独立运行';
-        const modeExtra = isLoginMode ? ' (登录模式)' : '';
-        logger.info('服务器', `HTTP 服务器已启动，端口: ${PORT}${modeExtra}`);
-        logger.info('服务器', `运行模式: ${mode}`);
+        const mode = isUnderSupervisor()? 'Supervisor Host': 'Run independently';
+        const modeExtra = isLoginMode? ' (login mode)': '';
+        logger.info('server', `HTTP Server started, port: ${PORT}${modeExtra}`);
+        logger.info('server', `Run Mode: ${mode}`);
 
     });
 }
 
-// 启动服务器
+// Start Server
 startServer();

@@ -1,16 +1,16 @@
 /**
- * @fileoverview 鉴权中间件
- * @description 提取自 routes.js 的鉴权逻辑
+ * @fileoverview Accumulation middle
+ * @description Extracted from routes.js It's the logic of jurisdiction.
  */
 
 import { sendApiError } from '../respond.js';
 import { ERROR_CODES } from '../errors.js';
 
 /**
- * 鉴权检查
- * @param {import('http').IncomingMessage} req - HTTP 请求
- * @param {string} authToken - 有效的认证令牌
- * @returns {boolean} 是否通过鉴权
+ * Forensic inspection
+ * @param {import('http').IncomingMessage} req - HTTP request
+ * @param {string} authToken - Valid authentication tokens
+ * @returns {boolean} Whether or not it's possible to pass through jurisdiction.
  */
 export function checkAuth(req, authToken) {
     const authHeader = req.headers['authorization'];
@@ -18,19 +18,19 @@ export function checkAuth(req, authToken) {
 }
 
 /**
- * 创建鉴权中间件
- * @param {string} authToken - 认证令牌
- * @returns {Function} 中间件函数
+ * Creates the intermediate of assurance
+ * @param {string} authToken - Authenticate tokens
+ * @returns {Function} Intermediate Functions
  */
 export function createAuthMiddleware(authToken) {
     /**
-     * 鉴权中间件
+     * Accumulation middle
      * @param {import('http').IncomingMessage} req
      * @param {import('http').ServerResponse} res
-     * @returns {boolean} 是否通过鉴权
+     * @returns {boolean} Whether or not it's possible to pass through jurisdiction.
      */
     return function authMiddleware(req, res) {
-        // 如果 authToken 为空，跳过认证（允许所有请求）
+        // If... authToken Empty, skip authentication (allowing all requests))
         if (!authToken) {
             return true;
         }

@@ -38,7 +38,7 @@ const menuRoutes = {
   'tools-logs': '/tools/logs'
 };
 
-// 处理菜单点击
+// Handle Menu Click
 const handleMenuClick = ({ key }) => {
   const route = menuRoutes[key];
   if (route) {
@@ -60,15 +60,15 @@ onMounted(async () => {
   checkScreenSize();
   window.addEventListener('resize', checkScreenSize);
 
-  // 身份验证
+  // Organisation
   try {
     if (!settingsStore.token) {
       loginVisible.value = true;
     } else {
-      // 使用真实API验证
+      // Use Real API Authentication
       const isValid = await settingsStore.checkAuth();
       if (!isValid) {
-        settingsStore.setToken(''); // 清除无效token
+        settingsStore.setToken(''); // Clear invalid token
         loginVisible.value = true;
       }
     }
@@ -76,7 +76,7 @@ onMounted(async () => {
     console.error('Auth check failed', e);
     loginVisible.value = true;
   } finally {
-    // 隐藏加载状态
+    // Hide Load Status
     isInitializing.value = false;
   }
 
@@ -84,7 +84,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <a-spin :spinning="isInitializing" tip="正在验证身份..." size="large"
+  <a-spin :spinning="isInitializing" tip="Authentication process..." size="large"
     style="height: 100vh; display: flex; align-items: center; justify-content: center;" v-if="isInitializing" />
   <div v-else>
     <LoginModal v-model:visible="loginVisible" />
@@ -103,7 +103,7 @@ onMounted(async () => {
             <template #icon>
               <PoweroffOutlined />
             </template>
-            <span v-if="!isMobile">退出登录</span>
+            <span v-if="!isMobile">Exit Login</span>
           </a-button>
         </a-flex>
       </a-layout-header>
@@ -116,34 +116,34 @@ onMounted(async () => {
           <a-menu v-model:selectedKeys="selectedKeys" mode="inline" @click="handleMenuClick">
             <a-menu-item key="dash">
               <DashboardOutlined />
-              <span>状态概览</span>
+              <span>Status overview</span>
             </a-menu-item>
             <a-menu-item key="history">
               <RocketOutlined />
-              <span>请求历史</span>
+              <span>Request History</span>
             </a-menu-item>
             <a-sub-menu key="settings">
               <template #title>
                 <span>
                   <SettingOutlined />
-                  <span>系统设置</span>
+                  <span>System Settings</span>
                 </span>
               </template>
-              <a-menu-item key="settings-server">服务器</a-menu-item>
-              <a-menu-item key="settings-workers">浏览器实例</a-menu-item>
-              <a-menu-item key="settings-browser">浏览器</a-menu-item>
-              <a-menu-item key="settings-adapters">适配器</a-menu-item>
+              <a-menu-item key="settings-server">server</a-menu-item>
+              <a-menu-item key="settings-workers">Browser Example</a-menu-item>
+              <a-menu-item key="settings-browser">browser</a-menu-item>
+              <a-menu-item key="settings-adapters">adapter</a-menu-item>
             </a-sub-menu>
             <a-sub-menu key="tools">
               <template #title>
                 <span>
                   <ToolOutlined />
-                  <span>系统管理</span>
+                  <span>System management</span>
                 </span>
               </template>
-              <a-menu-item key="tools-display">虚拟显示器</a-menu-item>
-              <a-menu-item key="tools-cache">缓存与重启</a-menu-item>
-              <a-menu-item key="tools-logs">日志查看器</a-menu-item>
+              <a-menu-item key="tools-display">Virtual monitor</a-menu-item>
+              <a-menu-item key="tools-cache">Cache and Restart</a-menu-item>
+              <a-menu-item key="tools-logs">Log Viewer</a-menu-item>
             </a-sub-menu>
           </a-menu>
         </a-layout-sider>
@@ -171,7 +171,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-/* 滚动条美化 */
+/* Scrollbar beautification */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

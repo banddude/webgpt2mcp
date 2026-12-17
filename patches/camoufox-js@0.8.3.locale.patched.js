@@ -127,7 +127,7 @@ function joinUnique(seq) {
     const seen = new Set();
     return seq.filter((x) => !seen.has(x) && seen.add(x)).join(", ");
 }
-// [PATCH] Portable Mode: 优先检查项目根目录下的 camoufox 文件夹
+// [PATCH] Portable Mode: Priority check under the root directory camoufox Folder
 const localMMDB = path.join(process.cwd(), "camoufox", "GeoLite2-City.mmdb");
 const MMDB_FILE = fs.existsSync(localMMDB)
     ? localMMDB
@@ -184,7 +184,7 @@ export async function getGeolocation(ip) {
         !isoCode) {
         throw new UnknownIPLocation(`Unknown IP location: ${ip}`);
     }
-    // [PATCHED] 强制锁定为美式英语，但保留 IP 的经纬度和时区
+    // [PATCHED] Forced to be in American English, but reserved IP Longitude and time zone
     const locale = new Locale("en", "US");
     return new Geolocation(locale, location.longitude, location.latitude, location.time_zone);
     //const locale = SELECTOR.fromRegion(isoCode);

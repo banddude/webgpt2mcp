@@ -1,6 +1,6 @@
 /**
- * @fileoverview 请求历史记录管理模块
- * @description 使用 SQLite 存储请求/响应历史，支持媒体文件本地存储
+ * @fileoverview Request for historical records management module
+ * @description use SQLite Storage request/Support local storage of media files in response to history
  */
 
 import Database from 'better-sqlite3';
@@ -16,19 +16,19 @@ const MEDIA_DIR = path.join(DATA_DIR, 'media');
 let db = null;
 
 /**
- * 初始化历史记录数据库
+ * Initialization of the historical records database
  * @returns {Database.Database}
  */
 export async function initHistoryDb() {
     if (db) return db;
 
-    // 确保目录存在
+    // Make sure the directory exists.
     await fs.mkdir(DATA_DIR, { recursive: true });
     await fs.mkdir(MEDIA_DIR, { recursive: true });
 
     db = new Database(DB_PATH);
 
-    // 创建表
+    // Create Table
     db.exec(`
         CREATE TABLE IF NOT EXISTS requests (
             id TEXT PRIMARY KEY,
@@ -50,25 +50,25 @@ export async function initHistoryDb() {
         CREATE INDEX IF NOT EXISTS idx_model_id ON requests(model_id);
     `);
 
-    logger.info('历史记录', '数据库初始化完成');
+    logger.info('History', 'Database initialization complete');
     return db;
 }
 
 /**
- * 获取数据库实例
+ * Access to database examples
  * @returns {Database.Database}
  */
 function getDb() {
     if (!db) {
-        throw new Error('历史记录数据库未初始化，请先调用 initHistoryDb()');
+        throw new Error('History database not initialized, please call first initHistoryDb()');
     }
     return db;
 }
 
 /**
- * 创建历史记录
- * @param {object} data - 记录数据
- * @returns {string} 记录 ID
+ * Create History
+ * @param {object} data - Recording data
+ * @returns {string} Records ID
  */
 export function createRecord(data) {
     const db = getDb();
@@ -92,9 +92,9 @@ export function createRecord(data) {
 }
 
 /**
- * 更新历史记录
- * @param {string} id - 记录 ID
- * @param {object} updates - 更新数据
+ * Update historical records
+ * @param {string} id - Records ID
+ * @param {object} updates - Update Data
  */
 export function updateRecord(id, updates) {
     const db = getDb();
@@ -135,10 +135,10 @@ export function updateRecord(id, updates) {
 }
 
 /**
- * 获取历史记录列表
- * @param {object} filters - 筛选条件
- * @param {number} page - 页码（从 1 开始）
- * @param {number} pageSize - 每页数量
+ * Get History List
+ * @param {object} filters - Filter Conditions
+ * @param {number} page - Page Number (from) 1 Here we go.)
+ * @param {number} pageSize - Number of pages per page
  * @returns {{items: object[], total: number, page: number, pageSize: number}}
  */
 export function getList(filters = {}, page = 1, pageSize = 20) {
@@ -170,11 +170,11 @@ export function getList(filters = {}, page = 1, pageSize = 20) {
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    // 获取总数
+    // Total acquisitions
     const countStmt = db.prepare(`SELECT COUNT(*) as count FROM requests ${whereClause}`);
     const { count: total } = countStmt.get(...params);
 
-    // 获取分页数据
+    // Get Page Break Data
     const offset = (page - 1) * pageSize;
     const dataStmt = db.prepare(`
         SELECT * FROM requests ${whereClause}
@@ -192,8 +192,8 @@ export function getList(filters = {}, page = 1, pageSize = 20) {
 }
 
 /**
- * 获取单条记录详情
- * @param {string} id - 记录 ID
+ * Retrieving individual record details
+ * @param {string} id - Records ID
  * @returns {object|null}
  */
 export function getDetail(id) {
@@ -225,21 +225,21 @@ export function getDeleteTargetsByDateRange(_startDate, _endDate) {
 }
 
 /**
- * 删除记录
- * @param {string[]} ids - 要删除的记录 ID 数组
- * @returns {number} 删除的记录数
+ * Delete Record
+ * @param {string[]} ids - Record to be deleted ID array
+ * @returns {number} Number of records removed
  */
 export async function deleteRecords(ids) {
     if (!ids || ids.length === 0) return 0;
 
     const db = getDb();
 
-    // 先获取要删除记录的媒体文件
+    // Access media files to delete records first
     const placeholders = ids.map(() => '?').join(',');
     const selectStmt = db.prepare(`SELECT response_media FROM requests WHERE id IN (${placeholders})`);
     const rows = selectStmt.all(...ids);
 
-    // 删除关联的媒体文件
+    // Remove associated media files
     for (const row of rows) {
         if (row.response_media) {
             try {
@@ -249,17 +249,17 @@ export async function deleteRecords(ids) {
                         try {
                             await fs.unlink(item.localPath);
                         } catch (e) {
-                            // 文件可能不存在，忽略
+                            // File may not exist, ignore
                         }
                     }
                 }
             } catch (e) {
-                // JSON 解析失败，忽略
+                // JSON Parsing failed, Ignored
             }
         }
     }
 
-    // 删除数据库记录
+    // Delete database records
     const deleteStmt = db.prepare(`DELETE FROM requests WHERE id IN (${placeholders})`);
     const result = deleteStmt.run(...ids);
 
@@ -267,10 +267,10 @@ export async function deleteRecords(ids) {
 }
 
 /**
- * 按日期范围删除记录
- * @param {string} startDate - 开始日期 (YYYY-MM-DD)
- * @param {string} endDate - 结束日期 (YYYY-MM-DD)
- * @returns {number} 删除的记录数
+ * Delete records by date range
+ * @param {string} startDate - Start date (YYYY-MM-DD)
+ * @param {string} endDate - End date (YYYY-MM-DD)
+ * @returns {number} Number of records removed
  */
 export async function deleteByDateRange(startDate, endDate) {
     const db = getDb();
@@ -278,7 +278,7 @@ export async function deleteByDateRange(startDate, endDate) {
     const start = new Date(startDate).setHours(0, 0, 0, 0);
     const end = new Date(endDate).setHours(23, 59, 59, 999);
 
-    // 先获取要删除的记录 ID
+    // Get the records to delete first. ID
     const selectStmt = db.prepare('SELECT id FROM requests WHERE created_at >= ? AND created_at <= ?');
     const rows = selectStmt.all(start, end);
     const ids = rows.map(r => r.id);
@@ -287,25 +287,25 @@ export async function deleteByDateRange(startDate, endDate) {
 }
 
 /**
- * 保存媒体文件到本地
- * @param {string} dataUri - data URI 格式的媒体数据
- * @param {string} requestId - 请求 ID
- * @param {string|null} originalUrl - 原始下载 URL（用于重试）
+ * Save Media Files to Local
+ * @param {string} dataUri - data URI Formatted Media Data
+ * @param {string} requestId - request ID
+ * @param {string|null} originalUrl - Original Download URL(For retrying)
  * @returns {{type: string, originalUrl: string, localPath: string, status: string}}
  */
 export async function saveMediaToFile(dataUri, requestId, originalUrl = null) {
     const result = {
         type: 'unknown',
-        originalUrl: originalUrl,  // 保存原始 URL 用于重试
+        originalUrl: originalUrl,  // Save Original URL For retrying
         localPath: null,
         status: 'pending'
     };
 
     try {
-        // 解析 data URI
+        // parse data URI
         const match = dataUri.match(/^data:([^;]+);base64,(.+)$/);
         if (!match) {
-            // 如果不是 data URI，可能是普通 URL
+            // If it wasn't, data URI, Maybe it's normal. URL
             result.originalUrl = dataUri;
             result.status = 'external';
             return result;
@@ -314,7 +314,7 @@ export async function saveMediaToFile(dataUri, requestId, originalUrl = null) {
         const [, mimeType, base64Data] = match;
         result.type = mimeType.startsWith('image/') ? 'image' : mimeType.startsWith('video/') ? 'video' : 'file';
 
-        // 确定文件扩展名
+        // Determine File Extension
         const extMap = {
             'image/png': 'png',
             'image/jpeg': 'jpg',
@@ -325,20 +325,20 @@ export async function saveMediaToFile(dataUri, requestId, originalUrl = null) {
         };
         const ext = extMap[mimeType] || mimeType.split('/')[1] || 'bin';
 
-        // 生成文件名
+        // Generate File Name
         const filename = `${requestId}_${Date.now()}.${ext}`;
         const filePath = path.join(MEDIA_DIR, filename);
 
-        // 写入文件
+        // Writing files
         const buffer = Buffer.from(base64Data, 'base64');
         await fs.writeFile(filePath, buffer);
 
         result.localPath = filePath;
         result.status = 'downloaded';
 
-        logger.debug('历史记录', `媒体文件已保存: ${filename}`);
+        logger.debug('History', `Media files saved: ${filename}`);
     } catch (error) {
-        logger.error('历史记录', `保存媒体文件失败: ${error.message}`);
+        logger.error('History', `Failed to save media files: ${error.message}`);
         result.status = 'failed';
     }
 
@@ -346,21 +346,21 @@ export async function saveMediaToFile(dataUri, requestId, originalUrl = null) {
 }
 
 /**
- * 处理响应中的媒体内容
- * @param {object} result - 生成结果 {text, image, imageUrl, reasoning}
- * @param {string} requestId - 请求 ID
- * @returns {object[]} 媒体信息数组
+ * Processing media content in response
+ * @param {object} result - Generate Results {text, image, imageUrl, reasoning}
+ * @param {string} requestId - request ID
+ * @returns {object[]} Media Info Numerations
  */
 export async function processResponseMedia(result, requestId) {
     const media = [];
 
-    // 处理直接返回的图片/视频（带原始 URL）
+    // Handle directly returned pictures/Video (with raw) URL)
     if (result.image) {
         const mediaInfo = await saveMediaToFile(result.image, requestId, result.imageUrl || null);
         media.push(mediaInfo);
     }
 
-    // 从 markdown 中提取图片（这些没有原始 URL）
+    // from markdown in which to extract pictures (these are not original) URL)
     if (result.text) {
         const mdImagePattern = /!\[([^\]]*)\]\((data:[^)]+)\)/g;
         let match;
@@ -375,53 +375,53 @@ export async function processResponseMedia(result, requestId) {
 }
 
 /**
- * 重试下载失败的媒体
- * @param {string} id - 记录 ID
- * @param {number} mediaIndex - 媒体索引
- * @param {Function} [downloadFn] - 可选的下载函数（使用浏览器上下文下载）
+ * Failed to retry download medium
+ * @param {string} id - Records ID
+ * @param {number} mediaIndex - Media Index
+ * @param {Function} [downloadFn] - optional download function (down with context in browser))
  * @returns {{success: boolean, message: string}}
  */
 export async function retryMediaDownload(id, mediaIndex, downloadFn = null) {
     const record = getDetail(id);
     if (!record) {
-        return { success: false, message: '记录不存在' };
+        return { success: false, message: 'record not found' };
     }
 
     const media = record.responseMedia;
     if (!media || mediaIndex >= media.length) {
-        return { success: false, message: '媒体索引无效' };
+        return { success: false, message: 'Media Index Invalid' };
     }
 
     const item = media[mediaIndex];
     if (item.status === 'downloaded' && item.localPath) {
-        // 检查文件是否存在
+        // Check if the file exists
         try {
             await fs.access(item.localPath);
-            return { success: true, message: '媒体已下载' };
+            return { success: true, message: 'Media Downloaded' };
         } catch {
-            // 文件不存在，继续重试
+            // File does not exist. Try again.
         }
     }
 
     if (!item.originalUrl) {
-        return { success: false, message: '无原始 URL，无法重试下载' };
+        return { success: false, message: 'No original URL, Could not retry download' };
     }
 
-    // 使用浏览器上下文下载（推荐）或简单 HTTP 下载（后备）
+    // Download (recommended) or simple using the context of the browser HTTP Download (backup))
     try {
         let dataUri = null;
 
         if (downloadFn) {
-            // 使用浏览器上下文下载
-            logger.info('历史记录', `使用浏览器下载: ${item.originalUrl}`);
+            // Download using the context of the browser
+            logger.info('History', `Download with Browser: ${item.originalUrl}`);
             const result = await downloadFn(item.originalUrl);
             if (result.error) {
                 return { success: false, message: result.error };
             }
             dataUri = result.image;
         } else {
-            // 后备：简单 HTTP 下载（对于需要认证的 URL 可能会失败）
-            logger.info('历史记录', `使用 HTTP 下载: ${item.originalUrl}`);
+            // Backup: Simple HTTP Download (for which authentication is required) URL It could fail.)
+            logger.info('History', `use HTTP download: ${item.originalUrl}`);
             const response = await fetch(item.originalUrl, {
                 timeout: 60000,
                 headers: {
@@ -430,7 +430,7 @@ export async function retryMediaDownload(id, mediaIndex, downloadFn = null) {
             });
 
             if (!response.ok) {
-                return { success: false, message: `下载失败: HTTP ${response.status}（可能需要认证）` };
+                return { success: false, message: `Download failed: HTTP ${response.status}(Could require authentication)` };
             }
 
             const buffer = Buffer.from(await response.arrayBuffer());
@@ -439,32 +439,32 @@ export async function retryMediaDownload(id, mediaIndex, downloadFn = null) {
             dataUri = `data:${mimeType};base64,${buffer.toString('base64')}`;
         }
 
-        // 保存到文件
+        // Save to File
         const saved = await saveMediaToFile(dataUri, id, item.originalUrl);
 
         if (saved.status === 'downloaded') {
-            // 更新记录
+            // Update records
             media[mediaIndex] = {
                 ...item,
                 ...saved
             };
             updateRecord(id, { responseMedia: media });
 
-            logger.info('历史记录', `媒体重试下载成功: ${saved.localPath}`);
-            return { success: true, message: '下载成功' };
+            logger.info('History', `Media download successfully retried: ${saved.localPath}`);
+            return { success: true, message: 'Download succeeded' };
         } else {
-            return { success: false, message: '保存文件失败' };
+            return { success: false, message: 'Failed to save file' };
         }
 
     } catch (error) {
-        logger.error('历史记录', `媒体重试下载失败: ${error.message}`);
-        return { success: false, message: `下载失败: ${error.message}` };
+        logger.error('History', `Failed to retry download in the media: ${error.message}`);
+        return { success: false, message: `Download failed: ${error.message}` };
     }
 }
 
 /**
- * 获取统计摘要
- * @param {object} filters - 筛选条件
+ * Access to statistical summaries
+ * @param {object} filters - Filter Conditions
  * @returns {{total: number, success: number, failed: number, avgDuration: number}}
  */
 export function getStats(filters = {}) {
@@ -503,7 +503,7 @@ export function getStats(filters = {}) {
 }
 
 /**
- * 获取可用的模型列表（从历史记录中）
+ * Get a list of available models (from historical records))
  * @returns {string[]}
  */
 export function getModelList() {
@@ -513,7 +513,7 @@ export function getModelList() {
 }
 
 /**
- * 获取媒体目录路径
+ * Get Media Directory Path
  * @returns {string}
  */
 export function getMediaDir() {

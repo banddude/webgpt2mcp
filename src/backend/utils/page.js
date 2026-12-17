@@ -1,18 +1,18 @@
 /**
- * @fileoverview 页面交互工具
- * @description 页面认证锁、输入框等待、表单提交等页面级操作
+ * @fileoverview Page Interactive Tool
+ * @description Page authentication lock, input box waiting, form submission, etc.
  */
 
 import { sleep, safeClick, isPageValid, createPageCloseWatcher, getRealViewport, clamp, random } from '../engine/utils.js';
 import { TIMEOUTS } from '../../utils/constants.js';
 
 // ==========================================
-// 页面认证锁
+// Page Authentication Lock
 // ==========================================
 
 /**
- * 等待页面认证完成
- * @param {import('playwright-core').Page} page - 页面对象
+ * Waiting for page authentication to complete
+ * @param {import('playwright-core').Page} page - page object
  */
 export async function waitForPageAuth(page) {
     while (page.authState?.isHandlingAuth) {
@@ -21,24 +21,24 @@ export async function waitForPageAuth(page) {
 }
 
 /**
- * 设置页面认证锁（加锁）
- * @param {import('playwright-core').Page} page - 页面对象
+ * Set page authentication lock (locking))
+ * @param {import('playwright-core').Page} page - page object
  */
 export function lockPageAuth(page) {
     if (page.authState) page.authState.isHandlingAuth = true;
 }
 
 /**
- * 释放页面认证锁（解锁）
- * @param {import('playwright-core').Page} page - 页面对象
+ * Release page authentication lock (lock unlocked))
+ * @param {import('playwright-core').Page} page - page object
  */
 export function unlockPageAuth(page) {
     if (page.authState) page.authState.isHandlingAuth = false;
 }
 
 /**
- * 检查页面是否正在处理认证
- * @param {import('playwright-core').Page} page - 页面对象
+ * Check if the page is processing authentication
+ * @param {import('playwright-core').Page} page - page object
  * @returns {boolean}
  */
 export function isPageAuthLocked(page) {
@@ -46,16 +46,16 @@ export function isPageAuthLocked(page) {
 }
 
 // ==========================================
-// 输入框与表单
+// Enter box and form
 // ==========================================
 
 /**
- * 等待输入框出现（自动等待认证完成）
- * @param {import('playwright-core').Page} page - 页面对象
- * @param {string|import('playwright-core').Locator} selectorOrLocator - 输入框选择器或 Locator 对象
- * @param {object} [options={}] - 选项
- * @param {number} [options.timeout=60000] - 超时时间（毫秒）
- * @param {boolean} [options.click=true] - 找到后是否点击输入框
+ * Waiting for input box to appear (automatically awaiting authentication))
+ * @param {import('playwright-core').Page} page - page object
+ * @param {string|import('playwright-core').Locator} selectorOrLocator - Enter box selector or Locator Object
+ * @param {object} [options={}] - Options
+ * @param {number} [options.timeout=60000] - Timeout (ms))
+ * @param {boolean} [options.click=true] - Whether to click the input box when found
  * @returns {Promise<void>}
  */
 export async function waitForInput(page, selectorOrLocator, options = {}) {
@@ -65,24 +65,24 @@ export async function waitForInput(page, selectorOrLocator, options = {}) {
     const displayName = isLocator ? 'Locator' : selectorOrLocator;
     const startTime = Date.now();
 
-    // 等待认证完成
+    // Waiting for authentication to complete
     while (isPageAuthLocked(page)) {
         if (Date.now() - startTime >= timeout) break;
         await sleep(500, 1000);
     }
 
-    // 计算剩余超时时间
+    // Calculating remaining timeout
     const elapsed = Date.now() - startTime;
     const remainingTimeout = Math.max(timeout - elapsed, 5000);
 
-    // 等待输入框出现
+    // Waiting for input frames to appear
     if (isLocator) {
         await selectorOrLocator.first().waitFor({ state: 'visible', timeout: remainingTimeout }).catch(() => {
-            throw new Error(`未找到输入框 (${displayName})`);
+            throw new Error(`No input box found (${displayName})`);
         });
     } else {
         await page.waitForSelector(selectorOrLocator, { timeout: remainingTimeout }).catch(() => {
-            throw new Error(`未找到输入框 (${displayName})`);
+            throw new Error(`No input box found (${displayName})`);
         });
     }
 
@@ -93,16 +93,16 @@ export async function waitForInput(page, selectorOrLocator, options = {}) {
 }
 
 // ==========================================
-// 导航与鼠标
+// Navigation and Mouse
 // ==========================================
 
 /**
- * 导航到指定 URL 并检测 HTTP 错误
- * @param {import('playwright-core').Page} page - 页面对象
- * @param {string} url - 目标 URL
- * @param {object} [options={}] - 选项
- * @param {number} [options.timeout=30000] - 超时时间（毫秒）
- * @throws {Error} 导航失败时抛出错误
+ * Navigator to Specifie URL & Test HTTP error
+ * @param {import('playwright-core').Page} page - page object
+ * @param {string} url - Objective URL
+ * @param {object} [options={}] - Options
+ * @param {number} [options.timeout=30000] - Timeout (ms))
+ * @throws {Error} Throw error when navigation failed
  */
 export async function gotoWithCheck(page, url, options = {}) {
     const { timeout = TIMEOUTS.NAVIGATION_EXTENDED } = options;
@@ -112,29 +112,29 @@ export async function gotoWithCheck(page, url, options = {}) {
             timeout
         });
         if (!response) {
-            throw new Error('页面加载失败: 无响应');
+            throw new Error('Page load failed: No response');
         }
         const status = response.status();
         if (status >= 400) {
-            throw new Error(`网站无法访问 (HTTP ${status})`);
+            throw new Error(`The website is not accessible (HTTP ${status})`);
         }
     } catch (e) {
         if (e.message.includes('Timeout')) {
-            throw new Error('页面加载超时');
+            throw new Error('Page load timed out');
         }
-        // 如果是我们自己抛出的错误，直接 re-throw
-        if (e.message.startsWith('页面') || e.message.startsWith('网站')) {
+        // If it's our own mistake, just do it. re-throw
+        if (e.message.startsWith('Page') || e.message.startsWith('Website') || e.message.startsWith('页面') || e.message.startsWith('网站')) { // Chinese prefixes match legacy error messages
             throw e;
         }
-        throw new Error(`页面加载失败: ${e.message}`);
+        throw new Error(`Page load failed: ${e.message}`);
     }
 }
 
 /**
- * 尝试导航到 URL（不抛异常版本，用于需要收集错误的场景）
- * @param {import('playwright-core').Page} page - 页面对象
- * @param {string} url - 目标 URL
- * @param {object} [options={}] - 选项
+ * Try navigating to URL(Do not throw an abnormal version for a scene that needs to be collected.)
+ * @param {import('playwright-core').Page} page - page object
+ * @param {string} url - Objective URL
+ * @param {object} [options={}] - Options
  * @returns {Promise<{success?: boolean, error?: string}>}
  */
 export async function tryGotoWithCheck(page, url, options = {}) {
@@ -147,12 +147,12 @@ export async function tryGotoWithCheck(page, url, options = {}) {
 }
 
 /**
- * 等待元素出现并滚动到可视范围
- * @param {import('playwright-core').Page} page - Playwright 页面对象
- * @param {string|import('playwright-core').Locator} selectorOrLocator - CSS 选择器或 Locator 对象
- * @param {object} [options={}] - 选项
- * @param {number} [options.timeout=30000] - 超时时间（毫秒）
- * @returns {Promise<import('playwright-core').ElementHandle|null>} 元素句柄，失败返回 null
+ * Waiting for elements to appear and scroll to visual range
+ * @param {import('playwright-core').Page} page - Playwright page object
+ * @param {string|import('playwright-core').Locator} selectorOrLocator - CSS Selector or Locator Object
+ * @param {object} [options={}] - Options
+ * @param {number} [options.timeout=30000] - Timeout (ms))
+ * @returns {Promise<import('playwright-core').ElementHandle|null>} Element handle, failed to return null
  */
 export async function scrollToElement(page, selectorOrLocator, options = {}) {
     const { timeout = TIMEOUTS.ELEMENT_SCROLL } = options;
@@ -161,11 +161,11 @@ export async function scrollToElement(page, selectorOrLocator, options = {}) {
         let element;
 
         if (isLocator) {
-            // Locator 对象 (getByRole, getByText 等)
+            // Locator Object (getByRole, getByText etc.)
             await selectorOrLocator.first().waitFor({ timeout, state: 'attached' });
             element = await selectorOrLocator.first().elementHandle();
         } else {
-            // CSS 选择器字符串
+            // CSS Selector String
             element = await page.waitForSelector(selectorOrLocator, { timeout, state: 'attached' });
         }
 
@@ -174,24 +174,24 @@ export async function scrollToElement(page, selectorOrLocator, options = {}) {
             return element;
         }
     } catch {
-        // 元素未找到或超时
+        // Element not found or timed out
     }
     return null;
 }
 
 
 /**
- * 等待 API 响应 (带页面关闭监听和错误关键词检测)
- * 匹配到响应后会等待请求完成（requestfinished），使用 60 秒空闲超时保护
- * @param {import('playwright-core').Page} page - Playwright 页面对象
- * @param {object} options - 等待选项
- * @param {string} options.urlMatch - URL 匹配字符串
- * @param {string|string[]} [options.urlContains] - URL 必须额外包含的字符串（可选，可以是数组）
- * @param {string} [options.method='POST'] - HTTP 方法
- * @param {number} [options.timeout=120000] - 等待响应出现的超时时间（毫秒）
- * @param {string|string[]} [options.errorText] - 错误关键词，页面 UI 或 API 响应体中出现时立即停止并返回错误
- * @param {object} [options.meta={}] - 日志元数据
- * @returns {Promise<import('playwright-core').Response>} 响应对象
+ * waiting API response (Close listening and error keyword detection with page)
+ * Once the response is matched, the request will be completed. (requestfinished), use 60 Second Free Time Overtime Protection
+ * @param {import('playwright-core').Page} page - Playwright page object
+ * @param {object} options - Waiting Options
+ * @param {string} options.urlMatch - URL Match String
+ * @param {string|string[]} [options.urlContains] - URL Strings that must be added (optional, can be arrays))
+ * @param {string} [options.method='POST'] - HTTP Methodology
+ * @param {number} [options.timeout=120000] - Timeout for waiting for response (ms))
+ * @param {string|string[]} [options.errorText] - Error keyword, page UI or API Immediately stop and return error when a response appears
+ * @param {object} [options.meta={}] - log metadata
+ * @returns {Promise<import('playwright-core').Response>} Response Object
  */
 export function waitApiResponse(page, options = {}) {
     const promise = (async () => {
@@ -211,7 +211,7 @@ export function waitApiResponse(page, options = {}) {
     const pageWatcher = createPageCloseWatcher(page);
     const patterns = errorText ? (Array.isArray(errorText) ? errorText : [errorText]) : [];
 
-    // 页面 UI 错误关键词检测
+    // page UI Error Keyword Detection
     let uiErrorPromise = null;
     if (patterns.length > 0) {
         let combinedLocator = null;
@@ -222,13 +222,13 @@ export function waitApiResponse(page, options = {}) {
         if (combinedLocator) {
             uiErrorPromise = combinedLocator.first().waitFor({ timeout, state: 'attached' })
                 .then(async () => {
-                    const matchedText = await combinedLocator.first().textContent().catch(() => '未知错误');
+                    const matchedText = await combinedLocator.first().textContent().catch(() => 'unknown error');
                     throw new Error(`PAGE_ERROR_DETECTED: ${matchedText}`);
                 });
         }
     }
 
-    // 超时控制
+    // Timeout Control
     let timerId = null;
     let responseHandler = null;
 
@@ -240,44 +240,44 @@ export function waitApiResponse(page, options = {}) {
 
     try {
         const responsePromise = new Promise((resolve, reject) => {
-            // 超时计时器（流式响应收到数据时会重置）
+            // Timeout timer (replaced when flow response received data))
             const resetTimer = () => {
                 if (timerId) clearTimeout(timerId);
                 timerId = setTimeout(() => {
-                    reject(new Error(`API_TIMEOUT: 等待响应超时 (${Math.round(timeout / 1000)}秒)`));
+                    reject(new Error(`API_TIMEOUT: Waiting for response timeout (${Math.round(timeout / 1000)}sec)`));
                 }, timeout);
             };
 
-            // 启动初始超时
+            // Start initial timeout
             resetTimer();
 
-            // 监听响应
+            // Listen to the response.
             responseHandler = async (res) => {
                 const url = res.url();
 
-                // 基础匹配
+                // Base Match
                 if (!url.includes(urlMatch)) return;
 
-                // 额外的 URL 包含检查
+                // Extra URL Include Checks
                 if (urlContains) {
                     const containsArray = Array.isArray(urlContains) ? urlContains : [urlContains];
                     if (!containsArray.every(str => url.includes(str))) return;
                 }
 
-                // 方法和状态检查
+                // Methods and status checks
                 const reqMethod = res.request().method();
                 const status = res.status();
                 if (reqMethod !== method || (status !== 200 && status < 400)) return;
 
-                // 匹配成功，移除监听器（只处理第一个匹配的响应）
+                // Match success, remove listening devices (only first matching response))
                 page.off('response', responseHandler);
                 responseHandler = null;
 
-                // 统一等待请求完成（无论流式还是非流式）
-                // 使用 timeout 作为空闲超时，防止连接卡住无限等待
+                // Unified waiting for request to be completed (flow or non-flow))
+                // use timeout It's a free time to prevent the connection from holding infinity.
                 let idleTimerId = null;
 
-                // 取消初始超时，启动空闲超时
+                // Cancel initial timeout, start free timeout
                 if (timerId) {
                     clearTimeout(timerId);
                     timerId = null;
@@ -286,7 +286,7 @@ export function waitApiResponse(page, options = {}) {
                 idleTimerId = setTimeout(() => {
                     page.off('requestfinished', finishedHandler);
                     page.off('requestfailed', failedHandler);
-                    reject(new Error(`API_TIMEOUT: 响应传输超时 (${Math.round(timeout / 1000)}秒未完成)`));
+                    reject(new Error(`API_TIMEOUT: Response transfer timed out. (${Math.round(timeout / 1000)}Second not completed)`));
                 }, timeout);
 
                 const request = res.request();
@@ -305,7 +305,7 @@ export function waitApiResponse(page, options = {}) {
                         if (idleTimerId) clearTimeout(idleTimerId);
                         page.off('requestfinished', finishedHandler);
                         page.off('requestfailed', failedHandler);
-                        reject(new Error('NETWORK_FAILED: 请求失败'));
+                        reject(new Error('NETWORK_FAILED: Request Failed'));
                     }
                 };
 
@@ -321,7 +321,7 @@ export function waitApiResponse(page, options = {}) {
 
         const response = await Promise.race(promises);
 
-        // API 响应体错误关键词检测 (在返回前同步检查)
+        // API Response error keyword detection (Synchronize before returning)
         if (patterns.length > 0) {
             try {
                 const bodyBuffer = await response.body();
@@ -332,7 +332,7 @@ export function waitApiResponse(page, options = {}) {
                         throw new Error(`API_ERROR_DETECTED: ${keyword}`);
                     }
                 }
-                // 返回代理对象，缓存 body 以支持调用方重复读取
+                // Return Agent, Cache body To Support Callers Repeat Read
                 const cachedResponse = Object.create(response);
                 cachedResponse.text = async () => body;
                 cachedResponse.json = async () => JSON.parse(body);
@@ -345,7 +345,7 @@ export function waitApiResponse(page, options = {}) {
 
         return response;
     } catch (e) {
-        // 检测超时错误，转换为标准错误类型
+        // Detect timeout error, convert to standard error type
         if (e.name === 'TimeoutError' || e.message?.includes('TIMEOUT')) {
             throw new Error(`API_TIMEOUT: ${e.message}`);
         }
@@ -355,9 +355,9 @@ export function waitApiResponse(page, options = {}) {
     }
     })();
 
-    // 关键修复：挂载一个空的 catch 处理器
-    // 因为适配器通常是先调用 waitApiResponse 拿到 Promise，然后执行 safeClick，最后再 await
-    // 如果在 safeClick 期间页面关闭/崩溃，此 Promise 会被 reject，触发 Node.js 未捕获异常崩溃
+    // Critical repairs: Mounting of an empty catch Processor
+    // Because the adapter usually calls first. waitApiResponse Got it. Promise, And then execute it. safeClick, Finally. await
+    // If it was... safeClick Period Page Closes/Crash, this. Promise It's gonna be. reject, Trigger Node.js Uncaptured abnormal collapse
     promise.catch(() => {});
 
     return promise;

@@ -28,9 +28,9 @@ const formatUptime = (seconds) => {
     const d = Math.floor(seconds / (3600 * 24));
     const h = Math.floor((seconds % (3600 * 24)) / 3600);
     const m = Math.floor((seconds % 3600) / 60);
-    if (d > 0) return `${d}天 ${h}小时 ${m}分`;
-    if (h > 0) return `${h}小时 ${m}分`;
-    return `${m}分`;
+    if (d > 0) return `${d}Jesus. ${h}Hours ${m}min`;
+    if (h > 0) return `${h}Hours ${m}min`;
+    return `${m}min`;
 };
 
 const formatMemory = (mb) => {
@@ -42,19 +42,19 @@ const formatMemory = (mb) => {
 };
 
 const getLoadColor = (usage) => {
-    if (usage < 50) return '#52c41a'; // 绿色
-    if (usage < 80) return '#faad14'; // 橙色
-    return '#f5222d'; // 红色
+    if (usage < 50) return '#52c41a'; // Green
+    if (usage < 80) return '#faad14'; // Orange
+    return '#f5222d'; // Red
 };
 
-// 状态映射
+// StateMap
 const getStatusConfig = (status) => {
     const map = {
-        'normal': { color: 'green', text: '正常模式 (Normal)' },
-        'headless': { color: 'blue', text: '无头模式 (Headless)' },
-        'xvfb': { color: 'purple', text: '虚拟显示 (Xvfb)' }
+        'normal': { color: 'green', text: 'Normal Mode (Normal)' },
+        'headless': { color: 'blue', text: 'Headless Mode (Headless)' },
+        'xvfb': { color: 'purple', text: 'Virtual Display (Xvfb)' }
     };
-    return map[status] || { color: 'red', text: '未运行' };
+    return map[status] || { color: 'red', text: 'Not Run' };
 };
 
 onMounted(refreshData);
@@ -65,50 +65,50 @@ onMounted(refreshData);
         <div style="display: flex; justify-content: flex-end; margin-bottom: 16px;">
             <a-button @click="refreshData" :loading="refreshing">
                 <template #icon><SyncOutlined /></template>
-                刷新状态
+                Refresh Status
             </a-button>
         </div>
-        <!-- 安全模式告警横幅 -->
+        <!-- Security mode warning banners -->
         <a-alert v-if="systemStore.safeMode?.enabled" type="error" show-icon style="margin-bottom: 16px;" closable>
             <template #message>
-                <span style="font-weight: 600;">⚠️ 安全模式</span>
+                <span style="font-weight: 600;">⚠️ Security mode</span>
             </template>
             <template #description>
                 <div>
                     <p style="margin-bottom: 8px;">
-                        服务因初始化失败进入安全模式，浏览器控制不可用。
+                        The browser control is not available because the service failed to enter secure mode due to initialization.
                     </p>
                     <p style="margin-bottom: 8px; color: #cf1322;">
-                        <b>原因：</b>{{ systemStore.safeMode.reason }}
+                        <b>Reason:</b>{{ systemStore.safeMode.reason }}
                     </p>
                     <p style="margin: 0;">
-                        请前往「系统设置」修改正确的配置后重启服务。
+                        Please go.「System Settings」Restart service after changing the correct configuration.
                     </p>
                 </div>
             </template>
         </a-alert>
 
-        <!-- 响应式布局：手机竖向，电脑横向 -->
+        <!-- Responsive layout: cell phone vertically, computer horizontally -->
         <a-row :gutter="[16, 16]" style="margin-bottom: 24px">
-            <!-- 系统信息卡片 -->
+            <!-- System Info Card -->
             <a-col :xs="24" :md="12">
-                <a-card title="系统状态" :bordered="false" style="height: 100%">
+                <a-card title="system status" :bordered="false" style="height: 100%">
                     <a-space direction="vertical" style="width: 100%" size="middle">
                         <div style="display: flex; justify-content: space-between;">
                             <span>
-                                <DesktopOutlined /> 系统版本:
+                                <DesktopOutlined /> System Version:
                             </span>
                             <b>{{ systemStore.systemVersion }}</b>
                         </div>
                         <div style="display: flex; justify-content: space-between;">
                             <span>
-                                <FieldTimeOutlined /> 运行时间:
+                                <FieldTimeOutlined /> Run Time:
                             </span>
                             <b>{{ formatUptime(systemStore.uptime) }}</b>
                         </div>
                         <div style="display: flex; justify-content: space-between;">
                             <span>
-                                <ChromeOutlined /> 状态:
+                                <ChromeOutlined /> status:
                             </span>
                             <a-tag :color="getStatusConfig(systemStore.status).color">
                                 {{ getStatusConfig(systemStore.status).text }}
@@ -118,7 +118,7 @@ onMounted(refreshData);
                         <div>
                             <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                                 <span>
-                                    <LineChartOutlined /> CPU 使用率:
+                                    <LineChartOutlined /> CPU Usage rate:
                                 </span>
                                 <span>{{ systemStore.cpuUsage }}%</span>
                             </div>
@@ -129,7 +129,7 @@ onMounted(refreshData);
                         <div>
                             <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                                 <span>
-                                    <PieChartOutlined /> 内存使用:
+                                    <PieChartOutlined /> Memory Usage:
                                 </span>
                                 <span>{{ formatMemory(systemStore.memoryUsage.used) }} / {{
                                     formatMemory(systemStore.memoryUsage.total) }}</span>
@@ -143,35 +143,35 @@ onMounted(refreshData);
                 </a-card>
             </a-col>
 
-            <!-- 统计数据卡片 -->
+            <!-- Statistical card -->
             <a-col :xs="24" :md="12">
-                <a-card title="浏览器与历史统计" :bordered="false" style="height: 100%">
+                <a-card title="Browser and History Statistics" :bordered="false" style="height: 100%">
                     <a-row :gutter="16" style="margin-bottom: 24px">
                         <a-col :span="12">
-                            <a-statistic title="窗口数量" :value="systemStore.stats.workers || 0">
+                            <a-statistic title="Number of windows" :value="systemStore.stats.workers || 0">
                                 <template #suffix>
-                                    <span style="font-size: 14px; color: #8c8c8c;">个</span>
+                                    <span style="font-size: 14px; color: #8c8c8c;">individual</span>
                                 </template>
                             </a-statistic>
                         </a-col>
                         <a-col :span="12">
-                            <a-statistic title="实例数量" :value="systemStore.stats.instances || 0">
+                            <a-statistic title="Number of instances" :value="systemStore.stats.instances || 0">
                                 <template #suffix>
-                                    <span style=" font-size: 14px; color: #8c8c8c;">个</span>
+                                    <span style=" font-size: 14px; color: #8c8c8c;">individual</span>
                                 </template>
                             </a-statistic>
                         </a-col>
                     </a-row>
                     <a-row :gutter="16" style="margin-top: 16px">
                         <a-col :span="12">
-                            <a-statistic title="今日成功" :value="systemStore.stats.success || 0">
+                            <a-statistic title="Today's a success." :value="systemStore.stats.success || 0">
                                 <template #prefix>
                                     <CheckCircleOutlined style="color: #52c41a" />
                                 </template>
                             </a-statistic>
                         </a-col>
                         <a-col :span="12">
-                            <a-statistic title="今日失败" :value="systemStore.stats.failed || 0">
+                            <a-statistic title="Today's failure" :value="systemStore.stats.failed || 0">
                                 <template #prefix>
                                     <CloseCircleOutlined style="color: #ff4d4f" />
                                 </template>

@@ -1,10 +1,10 @@
 /**
- * @fileoverview 适配器注册表
- * @description 自动扫描 adapter/ 目录，加载所有适配器的 manifest，提供统一查询接口。
+ * @fileoverview Appendant registration form
+ * @description AutoScan adapter/ Directory, load all adapters manifest, Provide a uniform query interface.
  *
- * 设计目标：
- * - 新增适配器只需在 adapter/ 目录添加文件，无需修改框架代码
- * - 提供模型查询、策略查询、导航处理器聚合等统一接口
+ * Design objectives:
+ * - Add a new adapter just to be in adapter/ Add file to directory without changing frame code
+ * - Provide integrated interfaces such as model queries, policy queries, navigational processor aggregations
  */
 
 import fs from 'fs';
@@ -12,13 +12,13 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { logger } from '../utils/logger.js';
 
-// 获取当前目录
+// Get the current directory
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ADAPTER_DIR = path.join(__dirname, 'adapter');
 
 /**
- * 图片输入策略枚举
+ * Picture Input Policy Count
  */
 export const IMAGE_POLICY = {
     OPTIONAL: 'optional',
@@ -27,29 +27,29 @@ export const IMAGE_POLICY = {
 };
 
 /**
- * 适配器注册表类
+ * Type of adapter registration form
  */
 class AdapterRegistry {
     constructor() {
         /** @type {Map<string, object>} */
         this.adapters = new Map();
-        /** @type {object} 适配器配置（来自 config.yaml） */
+        /** @type {object} Adapter Configuration (from) config.yaml) */
         this.adapterConfig = {};
         this.loaded = false;
     }
 
     /**
-     * 设置适配器配置
-     * @param {object} config - 适配器配置对象
+     * Set adapter configuration
+     * @param {object} config - Adapter Configuration Object
      */
     setAdapterConfig(config) {
         this.adapterConfig = config || {};
     }
 
     /**
-     * 检查模型是否启用
-     * @param {string} adapterId - 适配器 ID
-     * @param {string} modelId - 模型 ID
+     * Check if the model is enabled
+     * @param {string} adapterId - adapter ID
+     * @param {string} modelId - model ID
      * @returns {boolean}
      */
     isModelEnabled(adapterId, modelId) {
@@ -62,22 +62,22 @@ class AdapterRegistry {
         const inList = list.includes(modelId);
 
         if (mode === 'whitelist') {
-            // 白名单模式：只有在列表中的才启用
+            // Whitelist mode: only enabled in the list
             return inList;
         } else {
-            // 黑名单模式（默认）：在列表中的被禁用
+            // Blacklist mode (default): disabled in list
             return !inList;
         }
     }
 
     /**
-     * 扫描并加载所有适配器
+     * Scan and load all adapters
      */
     async loadAll() {
         if (this.loaded) return;
 
-        //logger.info('注册表', `正在扫描适配器目录: ${ADAPTER_DIR}`);
-        logger.info('注册表', `正在扫描适配器目录...`);
+        //logger.info('Registration form', `Scanping adapter directory: ${ADAPTER_DIR}`);
+        logger.info('Registration form', `Scanping adapter directory...`);
 
         const files = fs.readdirSync(ADAPTER_DIR).filter(f => f.endsWith('.js'));
 
@@ -87,31 +87,31 @@ class AdapterRegistry {
                 const module = await import(`file://${filePath}`);
 
                 if (!module.manifest) {
-                    logger.warn('注册表', `跳过 ${file}: 未导出 manifest`);
+                    logger.warn('Registration form', `Skip ${file}: Not Exported manifest`);
                     continue;
                 }
 
                 const manifest = module.manifest;
 
-                // 校验必需字段
+                // Validate Required Fields
                 if (!this.validateManifest(manifest, file)) {
                     continue;
                 }
 
                 this.adapters.set(manifest.id, manifest);
-                logger.debug('注册表', `已加载适配器: ${manifest.id} (${manifest.displayName || file})`);
+                logger.debug('Registration form', `Loaded adapter: ${manifest.id} (${manifest.displayName || file})`);
 
             } catch (err) {
-                logger.error('注册表', `加载 ${file} 失败: ${err.message}`);
+                logger.error('Registration form', `load ${file} failed: ${err.message}`);
             }
         }
 
         this.loaded = true;
-        logger.info('注册表', `适配器加载完成，共 ${this.adapters.size} 个可用`);
+        logger.info('Registration form', `Matchor load complete, all ${this.adapters.size} Available`);
     }
 
     /**
-     * 校验 manifest 必需字段
+     * Verify manifest Required Fields
      * @param {object} manifest
      * @param {string} fileName
      * @returns {boolean}
@@ -120,29 +120,29 @@ class AdapterRegistry {
         const errors = [];
 
         if (!manifest.id || typeof manifest.id !== 'string') {
-            errors.push('缺少 id 或类型不正确');
+            errors.push('missing id Or the type is incorrect.');
         }
 
         if (!manifest.controlsOnly && typeof manifest.generate !== 'function') {
-            errors.push('缺少 generate 函数');
+            errors.push('missing generate Functions');
         }
 
         if (!manifest.models || !Array.isArray(manifest.models)) {
-            errors.push('缺少 models 数组');
+            errors.push('missing models array');
         } else {
             for (let i = 0; i < manifest.models.length; i++) {
                 const m = manifest.models[i];
                 if (!m.id) {
-                    errors.push(`models[${i}] 缺少 id`);
+                    errors.push(`models[${i}] missing id`);
                 }
                 if (!m.imagePolicy || !Object.values(IMAGE_POLICY).includes(m.imagePolicy)) {
-                    errors.push(`models[${i}] imagePolicy 无效`);
+                    errors.push(`models[${i}] imagePolicy invalid`);
                 }
             }
         }
 
         if (errors.length > 0) {
-            logger.error('注册表', `${fileName} manifest 校验失败: ${errors.join('; ')}`);
+            logger.error('Registration form', `${fileName} manifest Validation failed: ${errors.join('; ')}`);
             return false;
         }
 
@@ -150,8 +150,8 @@ class AdapterRegistry {
     }
 
     /**
-     * 获取适配器
-     * @param {string} id - 适配器 ID
+     * Get adapter
+     * @param {string} id - adapter ID
      * @returns {object|null}
      */
     getAdapter(id) {
@@ -159,7 +159,7 @@ class AdapterRegistry {
     }
 
     /**
-     * 获取所有已注册的适配器 ID
+     * Get all registered adapters ID
      * @returns {string[]}
      */
     getAdapterIds() {
@@ -167,7 +167,7 @@ class AdapterRegistry {
     }
 
     /**
-     * 检查适配器是否存在
+     * Check if the adapter exists.
      * @param {string} id
      * @returns {boolean}
      */
@@ -176,10 +176,10 @@ class AdapterRegistry {
     }
 
     /**
-     * 获取适配器的目标 URL
-     * @param {string} id - 适配器 ID
-     * @param {object} config - 全局配置
-     * @param {object} workerConfig - Worker 配置
+     * Target to get adapter URL
+     * @param {string} id - adapter ID
+     * @param {object} config - Global Configuration
+     * @param {object} workerConfig - Worker configuration
      * @returns {string}
      */
     getTargetUrl(id, config, workerConfig) {
@@ -194,8 +194,8 @@ class AdapterRegistry {
     }
 
     /**
-     * 获取适配器的导航处理器
-     * @param {string} id - 适配器 ID
+     * Navigation processor to get adapter
+     * @param {string} id - adapter ID
      * @returns {Function[]}
      */
     getNavigationHandlers(id) {
@@ -205,8 +205,8 @@ class AdapterRegistry {
     }
 
     /**
-     * 获取适配器的输入框就绪校验函数
-     * @param {string} id - 适配器 ID
+     * Retrieving input frames for adapters
+     * @param {string} id - adapter ID
      * @returns {Function|null}
      */
     getWaitInput(id) {
@@ -216,8 +216,8 @@ class AdapterRegistry {
     }
 
     /**
-     * 获取指定适配器的模型列表 (OpenAI 格式)
-     * @param {string} id - 适配器 ID
+     * Fetch the list of models for the specified adapter (OpenAI format)
+     * @param {string} id - adapter ID
      * @returns {object}
      */
     getModelsForAdapter(id) {
@@ -241,36 +241,36 @@ class AdapterRegistry {
     }
 
     /**
-     * 检查适配器是否支持指定模型
-     * @param {string} adapterId - 适配器 ID
-     * @param {string} modelId - 模型 ID
+     * Check if adapter supports specified models
+     * @param {string} adapterId - adapter ID
+     * @param {string} modelId - model ID
      * @returns {boolean}
      */
     supportsModel(adapterId, modelId) {
         const adapter = this.getAdapter(adapterId);
         if (!adapter?.models) return false;
-        // 检查模型是否存在且未被禁用
+        // Check if the model exists and is not disabled
         const modelExists = adapter.models.some(m => m.id === modelId);
         return modelExists && this.isModelEnabled(adapterId, modelId);
     }
 
     /**
-     * 解析模型 ID（保留用于向后兼容）
-     * @param {string} adapterId - 适配器 ID
-     * @param {string} modelKey - 模型 key
-     * @returns {string|null} codeName，或 null
-     * @deprecated 新架构下适配器自己解析，此方法主要用于向后兼容
+     * Parsing Model ID(Keep for backward compatibility)
+     * @param {string} adapterId - adapter ID
+     * @param {string} modelKey - model key
+     * @returns {string|null} codeName, or null
+     * @deprecated The adapter under the new architecture is self-diagnosed, and this method is used primarily for backward compatibility
      */
     resolveModelId(adapterId, modelKey) {
         const adapter = this.getAdapter(adapterId);
         if (!adapter) return null;
 
-        // 如果适配器还提供了 resolveModelId 函数，调用它
+        // If the adapter is still available, resolveModelId Function, call it
         if (typeof adapter.resolveModelId === 'function') {
             return adapter.resolveModelId(modelKey);
         }
 
-        // 默认行为：查找模型并返回 codeName
+        // Default Behaviour: Find Models and Return codeName
         const model = adapter.models.find(m => m.id === modelKey);
         if (model) {
             return model.codeName || model.id;
@@ -280,9 +280,9 @@ class AdapterRegistry {
     }
 
     /**
-     * 获取模型的图片策略
-     * @param {string} adapterId - 适配器 ID
-     * @param {string} modelKey - 模型 key
+     * Get a photo policy for the model
+     * @param {string} adapterId - adapter ID
+     * @param {string} modelKey - model key
      * @returns {string}
      */
     getImagePolicy(adapterId, modelKey) {
@@ -296,9 +296,9 @@ class AdapterRegistry {
     }
 
     /**
-     * 获取模型的类型
-     * @param {string} adapterId - 适配器 ID
-     * @param {string} modelKey - 模型 key
+     * Type of acquisition model
+     * @param {string} adapterId - adapter ID
+     * @param {string} modelKey - model key
      * @returns {string} 'text' | 'image'
      */
     getModelType(adapterId, modelKey) {
@@ -312,7 +312,7 @@ class AdapterRegistry {
     }
 
     /**
-     * 聚合所有适配器的模型列表
+     * List of models that aggregate all adapters
      * @returns {object}
      */
     getAllModels() {
@@ -337,7 +337,7 @@ class AdapterRegistry {
     }
 }
 
-// 导出单例
+// Export Single Cases
 const registry = new AdapterRegistry();
 
 export { AdapterRegistry, registry };

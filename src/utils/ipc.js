@@ -1,26 +1,26 @@
 /**
- * @fileoverview IPC 通信模块
- * @description 提供与 Supervisor 进程通信的能力
+ * @fileoverview IPC Communications module
+ * @description Provision and Supervisor Process communication capacity
  */
 
 import net from 'net';
 
 /**
- * 发送重启信号给 Supervisor
- * @param {string[]} [extraArgs] - 额外的命令行参数
- * @returns {Promise<boolean>} 是否成功发送
+ * Send a restart signal to Supervisor
+ * @param {string[]} [extraArgs] - Additional command line parameters
+ * @returns {Promise<boolean>} Successfully sent
  */
 export async function sendRestartSignal(extraArgs = []) {
     const ipcPath = process.env.SUPERVISOR_IPC;
 
     if (!ipcPath) {
-        console.warn('[IPC] 未运行在 Supervisor 模式下，无法发送重启信号');
+        console.warn('[IPC] Not running on Supervisor In mode, can\'t send a restart signal.');
         return false;
     }
 
     return new Promise((resolve) => {
         const client = net.createConnection(ipcPath, () => {
-            // 格式: RESTART 或 RESTART:arg1 arg2
+            // format: RESTART or RESTART:arg1 arg2
             const command = extraArgs.length > 0
                 ? `RESTART:${extraArgs.join(' ')}`
                 : 'RESTART';
@@ -30,21 +30,21 @@ export async function sendRestartSignal(extraArgs = []) {
         });
 
         client.on('error', (err) => {
-            console.error('[IPC] 连接 Supervisor 失败:', err.message);
+            console.error('[IPC] connection Supervisor failed:', err.message);
             resolve(false);
         });
     });
 }
 
 /**
- * 发送停止信号给 Supervisor
- * @returns {Promise<boolean>} 是否成功发送
+ * Send a stop signal to Supervisor
+ * @returns {Promise<boolean>} Successfully sent
  */
 export async function sendStopSignal() {
     const ipcPath = process.env.SUPERVISOR_IPC;
 
     if (!ipcPath) {
-        console.warn('[IPC] 未运行在 Supervisor 模式下，无法发送停止信号');
+        console.warn('[IPC] Not running on Supervisor In mode, no stop signal can be sent');
         return false;
     }
 
@@ -56,14 +56,14 @@ export async function sendStopSignal() {
         });
 
         client.on('error', (err) => {
-            console.error('[IPC] 连接 Supervisor 失败:', err.message);
+            console.error('[IPC] connection Supervisor failed:', err.message);
             resolve(false);
         });
     });
 }
 
 /**
- * 检查是否运行在 Supervisor 模式下
+ * Check if running in Supervisor Mode
  * @returns {boolean}
  */
 export function isUnderSupervisor() {
@@ -71,7 +71,7 @@ export function isUnderSupervisor() {
 }
 
 /**
- * 获取 VNC 状态信息
+ * get VNC Status Information
  * @returns {Promise<{enabled: boolean, port: number, display: string, xvfbMode: boolean} | null>}
  */
 export async function getVncInfo() {
@@ -104,7 +104,7 @@ export async function getVncInfo() {
             resolve(null);
         });
 
-        // 超时处理
+        // Timeout processing
         setTimeout(() => {
             client.destroy();
             resolve(null);

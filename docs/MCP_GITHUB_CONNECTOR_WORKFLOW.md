@@ -1,34 +1,34 @@
-# MCP 与 GitHub Connector 工作流
+# MCP and GitHub Connector workflow
 
-本工作流让本地编码代理通过 OpenAI 兼容接口调用 ChatGPT，同时 ChatGPT 通过网页端已授权的 GitHub Connector 访问代码仓库。
+This work stream allows local code agents to pass through. OpenAI Compatible Interface Call ChatGPT, In the meantime, ChatGPT Authorized through the webend GitHub Connector Access code repository.
 
-## 架构
+## Structure
 
 ```text
-本地编码代理 / MCP 客户端
-  → 本地 MCP Server 或 OpenAI 兼容客户端
+Local Encoding Agent / MCP Client
+  → Local MCP Server or OpenAI Compatible Client
   → http://127.0.0.1:3000/v1/chat/completions
-  → WebAI2API ChatGPT 文本适配器
-  → 已登录的 ChatGPT 浏览器会话
+  → WebAI2API ChatGPT Text adapter
+  → Logined ChatGPT Browser Session
   → ChatGPT GitHub Connector
-  → GitHub 仓库 / PR / 文件
+  → GitHub Warehouse / PR / file
 ```
 
-GitHub Connector 运行在 ChatGPT 网页产品内部，本地 API 仅驱动浏览器会话并传输 prompt 和响应。
+GitHub Connector Run on ChatGPT Web product internal, local API Drive browser session and transfer only prompt And response..
 
-## 手动配置步骤
+## Manual configuration steps
 
-1. 启动 ChatGPT Web Gateway 服务
-2. 在 WebAI2API 使用的浏览器 profile 中登录 ChatGPT
-3. 打开 ChatGPT 网页，授权 GitHub Connector
-4. 确保 Connector 有目标 GitHub 组织/仓库的访问权限
-5. 复用一个已开启 Connector 的 `conversation_url`，或在每次 prompt 中明确要求使用
+1. start ChatGPT Web Gateway Services
+2. Yes. WebAI2API Browser to use profile Login ChatGPT
+3. Open ChatGPT Web page, authorized GitHub Connector
+4. Ensure Connector Targeted. GitHub Organizations/Warehouse access rights
+5. Reuse One Enabled Connector  `conversation_url`, Or every time. prompt Quite clearly requested.
 
-无需上传浏览器 Cookie、session token 或本地 MCP 配置到 GitHub。
+No upload browser required Cookie, session token Or local MCP Configure To GitHub. 
 
-## MCP 客户端配置
+## MCP Client Configuration
 
-将实际密钥放在 git 之外：
+Place the actual key git Outside:
 
 ```json
 {
@@ -38,7 +38,7 @@ GitHub Connector 运行在 ChatGPT 网页产品内部，本地 API 仅驱动浏�
 }
 ```
 
-如支持会话元数据，传入：
+If you support session metadata, enter:
 
 ```json
 {
@@ -46,11 +46,11 @@ GitHub Connector 运行在 ChatGPT 网页产品内部，本地 API 仅驱动浏�
 }
 ```
 
-## 提示词规则
+## Prompt rules
 
-prompt 中**必须**明确要求 ChatGPT 使用 GitHub Connector 读取内容，仅发送 URL 不够。
+prompt in progress**I have to.**Clear requirements ChatGPT use GitHub Connector Read content, send only URL Not enough..
 
-好的做法：
+Good practice.:
 
 ```text
 Use the GitHub connector enabled in this ChatGPT session to open this PR and
@@ -58,15 +58,15 @@ read changed files/diff before reviewing:
 https://github.com/owner/repo/pull/123
 ```
 
-不好的做法：
+Bad practice.:
 
 ```text
 Review https://github.com/owner/repo/pull/123
 ```
 
-后者可能导致 ChatGPT 仅根据 URL 文本推测，而不实际读取 GitHub 内容。
+The latter could lead to ChatGPT Based on only URL Text extrapolation, not actually read GitHub Contents.
 
-## 审核请求示例
+## Examples of requests for review
 
 ```bash
 curl http://127.0.0.1:3000/v1/chat/completions \
@@ -85,13 +85,13 @@ curl http://127.0.0.1:3000/v1/chat/completions \
   }'
 ```
 
-## 失败信号
+## Failure signals
 
-如出现以下情况，说明 Connector 未正确工作：
+If this is the case, this is the case. Connector Incorrect Job:
 
-- ChatGPT 仅重复 URL
-- 声称无法浏览或无法访问 GitHub
-- 仅根据 PR 标题/描述审核
-- 对非简单 PR 未给出文件路径或代码引用
+- ChatGPT Only repeat URL
+- Alleged unable to browse or access GitHub
+- Based on only PR Title/Description audit
+- It's not easy. PR No file path or code reference given
 
-解决方式：检查 GitHub Connector 授权、仓库权限，或换一个已知可用的 `conversation_url`。
+Method of settlement: inspection GitHub Connector Authorization, warehouse privileges, or replacement of one known available `conversation_url`. 

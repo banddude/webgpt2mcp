@@ -5,7 +5,7 @@ import { Modal } from 'ant-design-vue';
 
 const settingsStore = useSettingsStore();
 
-// 获取初始数据
+// Get Initial Data
 onMounted(async () => {
     await Promise.all([
         settingsStore.fetchWorkerConfig(),
@@ -13,20 +13,20 @@ onMounted(async () => {
     ]);
 });
 
-// 计算属性：适配器选项（包含 merge）
+// Computation Properties: Adaptor Options (includes) merge)
 const adapterOptions = computed(() => {
     const options = settingsStore.adaptersMeta.map(a => ({
         label: a.displayName || a.id,
         value: a.id
     }));
-    // 将 Merge 选项放在第一个位置
+    // Yes, sir. Merge Option in first position
     if (!options.find(o => o.value === 'merge')) {
-        options.unshift({ label: 'Merge（聚合模式）', value: 'merge' });
+        options.unshift({ label: 'Merge(aggregation mode)', value: 'merge' });
     }
     return options;
 });
 
-// 计算属性：可聚合的适配器选项（不包含 merge，避免套娃）
+// Computable Properties: Aggregable adapter options (not contained) merge, Avoiding the trap.)
 const mergeableAdapterOptions = computed(() => {
     return settingsStore.adaptersMeta
         .filter(a => a.id !== 'merge')
@@ -36,58 +36,58 @@ const mergeableAdapterOptions = computed(() => {
         }));
 });
 
-// 辅助函数：根据适配器 ID 获取 displayName
+// Auxiliary function: Based on adapter ID get displayName
 const getAdapterDisplayName = (id) => {
-    if (id === 'merge') return 'Merge（聚合模式）';
+    if (id === 'merge') return 'Merge(aggregation mode)';
     const adapter = settingsStore.adaptersMeta.find(a => a.id === id);
     return adapter?.displayName || id;
 };
 
-// 实例列表表格列定义
+// Examples List Table Column Definitions
 const columns = [
     {
-        title: '实例名称',
+        title: 'Example Name',
         dataIndex: 'name',
         key: 'name',
     },
     {
-        title: 'Worker 数量',
+        title: 'Worker count',
         dataIndex: 'workerCount',
         key: 'workerCount',
     },
     {
-        title: '代理',
+        title: 'proxy',
         dataIndex: 'proxy',
         key: 'proxy',
     },
     {
-        title: '数据标记',
+        title: 'Data Tags',
         key: 'userDataMark',
         dataIndex: 'userDataMark',
     },
     {
-        title: '操作',
+        title: 'Operation',
         key: 'action',
     },
 ];
 
-// 实例列表数据 (从 Store 获取)
+// Example List Data (from Store get)
 const instanceData = computed({
     get: () => settingsStore.workerConfig,
     set: (val) => { settingsStore.workerConfig = val; }
 });
 
-// 获取实例唯一标识（优先 id，没有则用 name）
+// Retrieving the unique identifier of the example (priority) id, Use it if you don't have it. name)
 const getInstanceKey = (inst) => inst.id || inst.name;
 
-// 批量选择
+// Batch Selection
 const selectedRowKeys = ref([]);
 const rowSelection = computed(() => ({
     selectedRowKeys: selectedRowKeys.value,
     onChange: (keys) => { selectedRowKeys.value = keys; }
 }));
 
-// 批量代理设置
+// Batch Proxy Settings
 const batchProxyVisible = ref(false);
 const batchProxyForm = ref({
     proxy: true,
@@ -135,14 +135,14 @@ const handleBatchProxySave = async () => {
     }
 };
 
-// 批量删除
+// Batch Delete
 const handleBatchDelete = () => {
     Modal.confirm({
-        title: '批量删除实例',
-        content: `确定要删除选中的 ${selectedRowKeys.value.length} 个实例吗？此操作不可撤销。`,
-        okText: '删除',
+        title: 'Batch deletion instance',
+        content: `Make sure to delete the selected ${selectedRowKeys.value.length} An example? This operation is irrevocable.`,
+        okText: 'delete',
         okType: 'danger',
-        cancelText: '取消',
+        cancelText: 'Cancel',
         async onOk() {
             const newList = (instanceData.value || []).filter(
                 inst => !selectedRowKeys.value.includes(getInstanceKey(inst))
@@ -155,11 +155,11 @@ const handleBatchDelete = () => {
     });
 };
 
-// 抽屉状态
+// States of the drawer
 const drawerOpen = ref(false);
 const editingInstance = ref(null);
 
-// 编辑表单数据
+// Edit Form Data
 const editForm = ref({
     name: '',
     userDataMark: '',
@@ -173,11 +173,11 @@ const editForm = ref({
     workers: []
 });
 
-// 创建实例
+// Create instance
 const handleCreateInstance = () => {
-    editingInstance.value = null; // null表示创建新实例
+    editingInstance.value = null; // null_Other Organiser
     const randomSuffix = Math.random().toString(36).substring(2, 7);
-    // 重置表单为默认值
+    // Reset Form to Default
     editForm.value = {
         name: `instance-${(instanceData.value || []).length + 1}-${randomSuffix}`,
         userDataMark: '',
@@ -193,10 +193,10 @@ const handleCreateInstance = () => {
     drawerOpen.value = true;
 };
 
-// 编辑实例
+// Edit instance
 const handleEdit = (record) => {
     editingInstance.value = record;
-    // 填充表单数据
+    // Fill Form Data
     editForm.value = {
         name: record.name,
         userDataMark: record.userDataMark || '',
@@ -209,28 +209,28 @@ const handleEdit = (record) => {
         proxyPassword: record.proxy?.password || '',
         workers: record.workers ? [...record.workers] : []
     };
-    // 兼容前端展示用的 proxy 布尔值
+    // Compatible for front-end presentations proxy Boolean value
     if (record.proxy === null || record.proxy === undefined) {
         editForm.value.proxy = false;
     }
     drawerOpen.value = true;
 };
 
-// 删除实例
+// Remove instance
 const handleDelete = async (record) => {
     const key = getInstanceKey(record);
     const newList = instanceData.value.filter(item => getInstanceKey(item) !== key);
     await settingsStore.saveWorkerConfig(newList);
 };
 
-// 保存编辑
+// Save Edit
 const handleSaveEdit = async () => {
-    // 构建要保存的对象结构
+    // Build object structure to save
     const instanceToSave = {
         name: editForm.value.name,
         userDataMark: editForm.value.userDataMark,
         workers: editForm.value.workers,
-        // 如果启用了代理，则构建代理对象，否则为 null
+        // If the proxy is enabled, build the proxy object, otherwise it is null
         proxy: editForm.value.proxy ? {
             enable: true,
             type: editForm.value.proxyType,
@@ -244,10 +244,10 @@ const handleSaveEdit = async () => {
 
     let newList = [...(instanceData.value || [])];
     if (editingInstance.value === null) {
-        // 创建
+        // Create
         newList.push(instanceToSave);
     } else {
-        // 更新 - 用唯一标识查找
+        // Update - Find with Unique ID
         const editingKey = getInstanceKey(editingInstance.value);
         const index = newList.findIndex(item => getInstanceKey(item) === editingKey);
         if (index > -1) {
@@ -261,7 +261,7 @@ const handleSaveEdit = async () => {
     }
 };
 
-// 编辑中的Worker索引
+// Editing Worker Index
 const editingWorkerIndex = ref(-1);
 const workerFormVisible = ref(false);
 const workerForm = ref({
@@ -271,7 +271,7 @@ const workerForm = ref({
     mergeMonitor: ''
 });
 
-// 添加Worker
+// Add Worker
 const handleAddWorker = () => {
     editingWorkerIndex.value = -1;
     const randomSuffix = Math.random().toString(36).substring(2, 7);
@@ -284,7 +284,7 @@ const handleAddWorker = () => {
     workerFormVisible.value = true;
 };
 
-// 编辑Worker
+// Edit Worker
 const handleEditWorker = (index) => {
     editingWorkerIndex.value = index;
     const worker = editForm.value.workers[index];
@@ -297,19 +297,19 @@ const handleEditWorker = (index) => {
     workerFormVisible.value = true;
 };
 
-// 保存Worker配置
+// Save Worker configuration
 const handleSaveWorker = () => {
     if (editingWorkerIndex.value === -1) {
-        // 新增
+        // Add
         editForm.value.workers.push({ ...workerForm.value });
     } else {
-        // 编辑
+        // Edit
         editForm.value.workers[editingWorkerIndex.value] = { ...workerForm.value };
     }
     workerFormVisible.value = false;
 };
 
-// 删除Worker
+// delete Worker
 const handleRemoveWorker = (index) => {
     editForm.value.workers.splice(index, 1);
 };
@@ -318,161 +318,161 @@ const handleRemoveWorker = (index) => {
 <template>
     <a-layout style="background: transparent;">
         <a-card :bordered="false" style="width: 100%;">
-            <!-- 卡片标题和创建按钮 -->
+            <!-- Card title and creation button -->
             <template #title>
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span>实例列表</span>
+                    <span>Examples List</span>
                     <a-space>
                         <a-button v-if="selectedRowKeys.length > 0" @click="openBatchProxy">
-                            批量设置代理 ({{ selectedRowKeys.length }})
+                            Batch Settings Agent ({{ selectedRowKeys.length }})
                         </a-button>
                         <a-button v-if="selectedRowKeys.length > 0" danger @click="handleBatchDelete">
-                            批量删除 ({{ selectedRowKeys.length }})
+                            Batch Delete ({{ selectedRowKeys.length }})
                         </a-button>
                         <a-button type="primary" @click="handleCreateInstance">
-                            创建实例
+                            Create instance
                         </a-button>
                     </a-space>
                 </div>
             </template>
 
-            <!-- 实例表格 -->
+            <!-- Example Table -->
             <a-table :columns="columns" :data-source="instanceData" :pagination="false"
                 :row-selection="rowSelection" :row-key="record => record.id || record.name">
                 <template #bodyCell="{ column, record }">
-                    <!-- 实例名称 -->
+                    <!-- Example Name -->
                     <template v-if="column.key === 'name'">
                         <a>{{ record.name }}</a>
                     </template>
 
-                    <!-- Worker 数量 -->
+                    <!-- Worker count -->
                     <template v-else-if="column.key === 'workerCount'">
                         {{ record.workers ? record.workers.length : 0 }}
                     </template>
 
-                    <!-- 代理状态 -->
+                    <!-- Proxy Status -->
                     <template v-else-if="column.key === 'proxy'">
                         <a-tag :color="record.proxy ? 'green' : 'default'">
-                            {{ record.proxy ? '已启用' : '未启用' }}
+                            {{ record.proxy? 'enabled': 'Not enabled' }}
                         </a-tag>
                     </template>
 
-                    <!-- 操作列 -->
+                    <!-- Operations Bar -->
                     <template v-else-if="column.key === 'action'">
                         <span>
-                            <a @click="handleEdit(record)">编辑</a>
+                            <a @click="handleEdit(record)">Edit</a>
                             <a-divider type="vertical" />
-                            <a style="color: #ff4d4f" @click="handleDelete(record)">删除</a>
+                            <a style="color: #ff4d4f" @click="handleDelete(record)">delete</a>
                         </span>
                     </template>
                 </template>
             </a-table>
         </a-card>
 
-        <!-- 编辑/创建抽屉 -->
+        <!-- Edit/Create drawer -->
         <a-drawer v-model:open="drawerOpen"
-            :title="editingInstance === null ? '创建实例' : `编辑实例 - ${editingInstance.name}`" placement="right" width="500">
+:title="editingInstance === null? 'Create instance': `Edit instance - ${editingInstance.name}`" placement="right" width="500">
             <div style="margin-bottom: 24px;">
-                <!-- 实例名称 -->
+                <!-- Example Name -->
                 <div style="margin-bottom: 16px;">
-                    <div style="font-weight: 600; margin-bottom: 4px;">实例名称</div>
+                    <div style="font-weight: 600; margin-bottom: 4px;">Example Name</div>
                     <div style="font-size: 12px; color: #ff4d4f; margin-bottom: 8px;">
-                        * 名称必须全局唯一，不可重复
+                        * The name must be unique and not repeatable.
                     </div>
-                    <a-input v-model:value="editForm.name" placeholder="请输入实例名称" />
+                    <a-input v-model:value="editForm.name" placeholder="Please enter an instance name" />
                 </div>
 
-                <!-- 数据标记 -->
+                <!-- Data Tags -->
                 <div style="margin-bottom: 16px;">
-                    <div style="font-weight: 600; margin-bottom: 4px;">数据标记</div>
+                    <div style="font-weight: 600; margin-bottom: 4px;">Data Tags</div>
                     <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 8px;">
-                        用于区分实例数据存储的文件夹名称 (userDataMark)
+                        Name of the folder used to distinguish between case data storage (userDataMark)
                     </div>
-                    <a-input v-model:value="editForm.userDataMark" placeholder="请输入数据标记，如: main-gemini" />
+                    <a-input v-model:value="editForm.userDataMark" placeholder="Please enter data tags, for example: main-gemini" />
                 </div>
 
-                <!-- 代理设置（折叠面板） -->
+                <!-- Proxy Settings (Collapse Panel)) -->
                 <div style="margin-bottom: 16px;">
                     <a-collapse>
-                        <a-collapse-panel key="proxy" header="代理设置">
-                            <!-- 是否启用代理 -->
+                        <a-collapse-panel key="proxy" header="Proxy Settings">
+                            <!-- Whether to Enable Proxy -->
                             <div style="margin-bottom: 16px;">
                                 <a-switch v-model:checked="editForm.proxy" />
                                 <span style="margin-left: 8px;">
-                                    {{ editForm.proxy ? '已启用代理' : '未启用代理' }}
+                                    {{ editForm.proxy? 'Enabled Proxy': 'No proxy enabled' }}
                                 </span>
                             </div>
 
-                            <!-- 代理类型 -->
+                            <!-- Proxy Type -->
                             <div style="margin-bottom: 16px;" v-if="editForm.proxy">
-                                <div style="font-weight: 600; margin-bottom: 8px;">代理类型</div>
+                                <div style="font-weight: 600; margin-bottom: 8px;">Proxy Type</div>
                                 <a-segmented v-model:value="editForm.proxyType" block :options="[
                                     { label: 'SOCKS5', value: 'socks5' },
                                     { label: 'HTTP', value: 'http' }
                                 ]" style="width: 100%" />
                             </div>
 
-                            <!-- 服务器地址 -->
+                            <!-- Server Address -->
                             <div style="margin-bottom: 16px;" v-if="editForm.proxy">
-                                <div style="font-weight: 600; margin-bottom: 8px;">服务器地址</div>
-                                <a-input v-model:value="editForm.proxyHost" placeholder="例如: 127.0.0.1" />
+                                <div style="font-weight: 600; margin-bottom: 8px;">Server Address</div>
+                                <a-input v-model:value="editForm.proxyHost" placeholder="e.g.: 127.0.0.1" />
                             </div>
 
-                            <!-- 端口 -->
+                            <!-- port -->
                             <div style="margin-bottom: 16px;" v-if="editForm.proxy">
-                                <div style="font-weight: 600; margin-bottom: 8px;">端口</div>
+                                <div style="font-weight: 600; margin-bottom: 8px;">port</div>
                                 <a-input-number v-model:value="editForm.proxyPort" :min="1" :max="65535"
-                                    style="width: 100%" placeholder="例如: 1080" />
+                                    style="width: 100%" placeholder="e.g.: 1080" />
                             </div>
 
-                            <!-- 是否需要验证 -->
+                            <!-- Whether authentication is required -->
                             <div style="margin-bottom: 16px;" v-if="editForm.proxy">
-                                <div style="font-weight: 600; margin-bottom: 8px;">身份验证</div>
+                                <div style="font-weight: 600; margin-bottom: 8px;">Organisation</div>
                                 <a-switch v-model:checked="editForm.proxyAuth" />
                                 <span style="margin-left: 8px;">
-                                    {{ editForm.proxyAuth ? '需要验证' : '无需验证' }}
+                                    {{ editForm.proxyAuth? 'Authentication required': 'No authentication required' }}
                                 </span>
                             </div>
 
-                            <!-- 用户名 -->
+                            <!-- Username -->
                             <div style="margin-bottom: 16px;" v-if="editForm.proxy && editForm.proxyAuth">
-                                <div style="font-weight: 600; margin-bottom: 8px;">用户名</div>
-                                <a-input v-model:value="editForm.proxyUsername" placeholder="请输入用户名" />
+                                <div style="font-weight: 600; margin-bottom: 8px;">Username</div>
+                                <a-input v-model:value="editForm.proxyUsername" placeholder="Please enter a username" />
                             </div>
 
-                            <!-- 密码 -->
+                            <!-- Password -->
                             <div style="margin-bottom: 16px;" v-if="editForm.proxy && editForm.proxyAuth">
-                                <div style="font-weight: 600; margin-bottom: 8px;">密码</div>
-                                <a-input-password v-model:value="editForm.proxyPassword" placeholder="请输入密码" />
+                                <div style="font-weight: 600; margin-bottom: 8px;">Password</div>
+                                <a-input-password v-model:value="editForm.proxyPassword" placeholder="Please enter the password." />
                             </div>
                         </a-collapse-panel>
                     </a-collapse>
                 </div>
 
-                <!-- Worker 列表 -->
+                <!-- Worker List -->
                 <div>
                     <div
                         style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                        <div style="font-weight: 600;">Worker 列表</div>
+                        <div style="font-weight: 600;">Worker List</div>
                         <a-button size="small" type="primary" @click="handleAddWorker">
-                            添加 Worker
+                            Add Worker
                         </a-button>
                     </div>
                     <a-list bordered :data-source="editForm.workers" style="margin-top: 8px;">
                         <template #renderItem="{ item, index }">
                             <a-list-item>
                                 <template #actions>
-                                    <a @click="handleEditWorker(index)">编辑</a>
-                                    <a style="color: #ff4d4f" @click="handleRemoveWorker(index)">删除</a>
+                                    <a @click="handleEditWorker(index)">Edit</a>
+                                    <a style="color: #ff4d4f" @click="handleRemoveWorker(index)">delete</a>
                                 </template>
                                 <div>
                                     <div style="font-weight: 600;">{{ item.name }}</div>
                                     <div style="font-size: 12px; color: #8c8c8c;">
-                                        类型: {{ getAdapterDisplayName(item.type) }}
+                                        type: {{ getAdapterDisplayName(item.type) }}
                                         <span v-if="item.type === 'merge'">
-                                            | 聚合: {{ item.mergeTypes?.map(getAdapterDisplayName).join(', ') || '无' }}
+                                            | Aggregation: {{ item.mergeTypes?.map(getAdapterDisplayName).join(', ') || 'None' }}
                                             <span v-if="item.mergeMonitor">
-                                                | 监控: {{ getAdapterDisplayName(item.mergeMonitor) }}
+                                                | monitoring: {{ getAdapterDisplayName(item.mergeMonitor) }}
                                             </span>
                                         </span>
                                     </div>
@@ -483,51 +483,51 @@ const handleRemoveWorker = (index) => {
                 </div>
             </div>
 
-            <!-- 抽屉底部保存按钮 -->
+            <!-- Save button at bottom of drawer -->
             <template #footer>
                 <div style="text-align: right;">
-                    <a-button style="margin-right: 8px" @click="drawerOpen = false">取消</a-button>
-                    <a-button type="primary" @click="handleSaveEdit">保存</a-button>
+                    <a-button style="margin-right: 8px" @click="drawerOpen = false">Cancel</a-button>
+                    <a-button type="primary" @click="handleSaveEdit">Save</a-button>
                 </div>
             </template>
         </a-drawer>
 
-        <!-- Worker配置模态框 -->
-        <a-modal v-model:open="workerFormVisible" :title="editingWorkerIndex === -1 ? '添加 Worker' : '编辑 Worker'"
-            okText="确定" cancelText="取消" @ok="handleSaveWorker">
+        <!-- Worker Configure Model Boxes -->
+        <a-modal v-model:open="workerFormVisible" :title="editingWorkerIndex === -1? 'Add Worker': 'Edit Worker'"
+            okText="OK" cancelText="Cancel" @ok="handleSaveWorker">
             <div style="margin-bottom: 16px;">
-                <div style="font-weight: 600; margin-bottom: 4px;">Worker 名称</div>
+                <div style="font-weight: 600; margin-bottom: 4px;">Worker name</div>
                 <div style="font-size: 12px; color: #ff4d4f; margin-bottom: 8px;">
-                    * 名称必须全局唯一，不可重复
+                    * The name must be unique and not repeatable.
                 </div>
-                <a-input v-model:value="workerForm.name" placeholder="例如: default" />
+                <a-input v-model:value="workerForm.name" placeholder="e.g.: default" />
             </div>
 
             <div style="margin-bottom: 16px;">
-                <div style="font-weight: 600; margin-bottom: 8px;">适配器类型</div>
+                <div style="font-weight: 600; margin-bottom: 8px;">Adapter Type</div>
                 <a-select v-model:value="workerForm.type" style="width: 100%" :options="adapterOptions" />
             </div>
 
-            <!-- Merge 模式额外配置 -->
+            <!-- Merge Mode Extra Configuration -->
             <template v-if="workerForm.type === 'merge'">
                 <div style="margin-bottom: 16px;">
-                    <div style="font-weight: 600; margin-bottom: 4px;">聚合类型</div>
+                    <div style="font-weight: 600; margin-bottom: 4px;">Aggregation Type</div>
                     <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 8px;">
-                        选择要聚合的后端适配器（可多选）
+                        Select the backend adapter to aggregate (multi-optional))
                     </div>
                     <a-select v-model:value="workerForm.mergeTypes" mode="multiple" style="width: 100%"
-                        placeholder="选择要聚合的适配器" :options="mergeableAdapterOptions">
+                        placeholder="Select the adapter to aggregate" :options="mergeableAdapterOptions">
                     </a-select>
                 </div>
 
                 <div style="margin-bottom: 16px;">
-                    <div style="font-weight: 600; margin-bottom: 4px;">空闲监控后端</div>
+                    <div style="font-weight: 600; margin-bottom: 4px;">Free Monitor Backend</div>
                     <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 8px;">
-                        空闲时挂机监控的后端（可选）
+                        Backend for hang-up monitoring during free time (optional))
                     </div>
-                    <a-select v-model:value="workerForm.mergeMonitor" style="width: 100%" placeholder="选择监控后端（可留空）"
+                    <a-select v-model:value="workerForm.mergeMonitor" style="width: 100%" placeholder="Select Monitor Backend (to leave empty))"
                         allow-clear>
-                        <a-select-option value="">无</a-select-option>
+                        <a-select-option value="">None</a-select-option>
                         <a-select-option v-for="type in workerForm.mergeTypes" :key="type" :value="type">
                             {{ getAdapterDisplayName(type) }}
                         </a-select-option>
@@ -536,22 +536,22 @@ const handleRemoveWorker = (index) => {
             </template>
         </a-modal>
 
-        <!-- 批量代理设置模态框 -->
-        <a-modal v-model:open="batchProxyVisible" title="批量设置代理" okText="确定" cancelText="取消"
+        <!-- Batch Proxy Model Box -->
+        <a-modal v-model:open="batchProxyVisible" title="Batch Settings Agent" okText="OK" cancelText="Cancel"
             @ok="handleBatchProxySave">
             <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 16px;">
-                将对选中的 {{ selectedRowKeys.length }} 个实例统一设置代理
+                Selected {{ selectedRowKeys.length }} One instance flat setup agent
             </div>
             <div style="margin-bottom: 16px;">
                 <a-switch v-model:checked="batchProxyForm.proxy" />
                 <span style="margin-left: 8px;">
-                    {{ batchProxyForm.proxy ? '启用代理' : '禁用代理' }}
+                    {{ batchProxyForm.proxy? 'Enable Proxy': 'Disable Proxy' }}
                 </span>
             </div>
 
             <template v-if="batchProxyForm.proxy">
                 <div style="margin-bottom: 16px;">
-                    <div style="font-weight: 600; margin-bottom: 8px;">代理类型</div>
+                    <div style="font-weight: 600; margin-bottom: 8px;">Proxy Type</div>
                     <a-segmented v-model:value="batchProxyForm.proxyType" block :options="[
                         { label: 'SOCKS5', value: 'socks5' },
                         { label: 'HTTP', value: 'http' }
@@ -559,32 +559,32 @@ const handleRemoveWorker = (index) => {
                 </div>
 
                 <div style="margin-bottom: 16px;">
-                    <div style="font-weight: 600; margin-bottom: 8px;">服务器地址</div>
-                    <a-input v-model:value="batchProxyForm.proxyHost" placeholder="例如: 127.0.0.1" />
+                    <div style="font-weight: 600; margin-bottom: 8px;">Server Address</div>
+                    <a-input v-model:value="batchProxyForm.proxyHost" placeholder="e.g.: 127.0.0.1" />
                 </div>
 
                 <div style="margin-bottom: 16px;">
-                    <div style="font-weight: 600; margin-bottom: 8px;">端口</div>
+                    <div style="font-weight: 600; margin-bottom: 8px;">port</div>
                     <a-input-number v-model:value="batchProxyForm.proxyPort" :min="1" :max="65535"
-                        style="width: 100%" placeholder="例如: 1080" />
+                        style="width: 100%" placeholder="e.g.: 1080" />
                 </div>
 
                 <div style="margin-bottom: 16px;">
-                    <div style="font-weight: 600; margin-bottom: 8px;">身份验证</div>
+                    <div style="font-weight: 600; margin-bottom: 8px;">Organisation</div>
                     <a-switch v-model:checked="batchProxyForm.proxyAuth" />
                     <span style="margin-left: 8px;">
-                        {{ batchProxyForm.proxyAuth ? '需要验证' : '无需验证' }}
+                        {{ batchProxyForm.proxyAuth? 'Authentication required': 'No authentication required' }}
                     </span>
                 </div>
 
                 <div style="margin-bottom: 16px;" v-if="batchProxyForm.proxyAuth">
-                    <div style="font-weight: 600; margin-bottom: 8px;">用户名</div>
-                    <a-input v-model:value="batchProxyForm.proxyUsername" placeholder="请输入用户名" />
+                    <div style="font-weight: 600; margin-bottom: 8px;">Username</div>
+                    <a-input v-model:value="batchProxyForm.proxyUsername" placeholder="Please enter a username" />
                 </div>
 
                 <div style="margin-bottom: 16px;" v-if="batchProxyForm.proxyAuth">
-                    <div style="font-weight: 600; margin-bottom: 8px;">密码</div>
-                    <a-input-password v-model:value="batchProxyForm.proxyPassword" placeholder="请输入密码" />
+                    <div style="font-weight: 600; margin-bottom: 8px;">Password</div>
+                    <a-input-password v-model:value="batchProxyForm.proxyPassword" placeholder="Please enter the password." />
                 </div>
             </template>
         </a-modal>

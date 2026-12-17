@@ -16,21 +16,21 @@ const settingsStore = useSettingsStore();
 
 const restarting = ref(false);
 
-// 实例文件夹抽屉
+// Case Folders drawer
 const instanceDrawerOpen = ref(false);
 const selectedFolders = ref([]);
 
-// 实例文件夹列表
+// Synchronising folder
 const instanceFolders = ref([]);
 
-// Workers 列表（用于登录模式选择）
+// Workers List (for login mode selection))
 const workers = ref([]);
 
-// 确认重启弹窗
+// Confirm to restart the bullet window.
 const restartConfirmVisible = ref(false);
 const pendingRestartOptions = ref({});
 
-// 获取 workers 列表
+// get workers List
 const fetchWorkers = async () => {
     try {
         const res = await fetch('/admin/config/instances', {
@@ -38,7 +38,7 @@ const fetchWorkers = async () => {
         });
         if (res.ok) {
             const instances = await res.json();
-            // 从 instances 中提取所有 workers
+            // from instances _Other Organiser workers
             const allWorkers = [];
             for (const inst of instances) {
                 for (const w of (inst.workers || [])) {
@@ -48,17 +48,17 @@ const fetchWorkers = async () => {
             workers.value = allWorkers;
         }
     } catch (e) {
-        console.error('获取 Workers 列表失败', e);
+        console.error('get Workers List failed', e);
     }
 };
 
-// 显示重启确认
+// Show restart confirmation
 const showRestartConfirm = (options = {}) => {
     pendingRestartOptions.value = options;
     restartConfirmVisible.value = true;
 };
 
-// 确认重启
+// Confirm restart
 const confirmRestart = () => {
     restartConfirmVisible.value = false;
     handleRestart(pendingRestartOptions.value);
@@ -74,25 +74,25 @@ const handleRestart = async (options = {}) => {
     restarting.value = true;
     try {
         const accepted = await systemStore.restartService(options);
-        if (accepted) message.info('重启指令已发送。请在「状态概览」手动刷新检查服务。');
+        if (accepted) message.info('Restart command sent. Please in「Status overview」Manually refresh inspection services.');
     } finally {
         restarting.value = false;
     }
 };
 
-// 停止服务
+// stop service
 const handleStop = async () => {
     try {
         const success = await systemStore.stopService();
         if (success) {
-            message.success('服务已停止');
+            message.success('Service stopped');
         }
     } catch (e) {
-        message.error('停止服务失败: ' + e.message);
+        message.error('Stop Service Failed: ' + e.message);
     }
 };
 
-// 清理缓存
+// clear cache
 const handleClearCache = async () => {
     try {
         const res = await fetch('/admin/cache/clear', {
@@ -100,16 +100,16 @@ const handleClearCache = async () => {
             headers: settingsStore.getHeaders()
         });
         if (res.ok) {
-            message.success('缓存文件夹已清理');
+            message.success('Cache Folder Cleared');
         } else {
-            message.error('清理失败');
+            message.error('Cleanup Failed');
         }
     } catch (e) {
-        message.error('请求失败: ' + e.message);
+        message.error('Request Failed: ' + e.message);
     }
 };
 
-// 打开实例文件夹管理抽屉
+// Open instance folder management drawer
 const handleOpenInstanceDrawer = async () => {
     selectedFolders.value = [];
     instanceDrawerOpen.value = true;
@@ -121,11 +121,11 @@ const handleOpenInstanceDrawer = async () => {
             instanceFolders.value = await res.json();
         }
     } catch (e) {
-        message.error('获取文件夹列表失败');
+        message.error('Failed to fetch folder list');
     }
 };
 
-// 选中/取消选中文件夹
+// Select/Synchronising folder
 const handleFolderSelect = (name, checked) => {
     if (checked) {
         if (!selectedFolders.value.includes(name)) {
@@ -136,10 +136,10 @@ const handleFolderSelect = (name, checked) => {
     }
 };
 
-// 删除选中的实例数据
+// Deletes the selected instance data
 const handleDeleteSelectedFolders = async () => {
     if (selectedFolders.value.length === 0) {
-        message.warning('请先选择要删除的文件夹');
+        message.warning('Please select a folder to delete first');
         return;
     }
 
@@ -151,49 +151,49 @@ const handleDeleteSelectedFolders = async () => {
         });
 
         if (res.ok) {
-            message.success(`已删除 ${selectedFolders.value.length} 个实例数据文件夹`);
-            // 刷新列表
+            message.success(`Deleted ${selectedFolders.value.length} Synchronising folder`);
+            // Refresh List
             await handleOpenInstanceDrawer();
         } else {
-            message.error('删除失败');
+            message.error('Failed to delete');
         }
     } catch (e) {
-        message.error('删除请求失败');
+        message.error('Failed to delete request');
     }
 };
 </script>
 
 <template>
     <a-layout style="background: transparent;">
-        <!-- 项目管理板块 -->
-        <a-card title="项目管理" :bordered="false" style="width: 100%; margin-bottom: 10px;">
+        <!-- Project management block -->
+        <a-card title="Project management" :bordered="false" style="width: 100%; margin-bottom: 10px;">
             <div style="display: flex; align-items: center; justify-content: space-between;">
                 <div style="display: flex; align-items: center;">
                     <div style="margin-right: 16px;">
-                        <div style="font-weight: 600; margin-bottom: 4px;">系统服务控制</div>
+                        <div style="font-weight: 600; margin-bottom: 4px;">System service control</div>
                         <div style="font-size: 12px; color: #8c8c8c;">
-                            控制后端服务的运行状态 (重启或停止)
+                            Control the running state of the backend service (Restart or Stop)
                         </div>
                     </div>
                 </div>
                 <div>
                     <a-space>
-                        <!-- 下拉式重启按钮 -->
+                        <!-- Drop-down restart button -->
                         <a-dropdown-button type="primary" size="large" :loading="restarting" @click="showRestartConfirm()">
                             <PoweroffOutlined />
-                            重启
+                            restart
                             <template #overlay>
                                 <a-menu>
                                     <a-menu-item key="normal" @click="showRestartConfirm()">
                                         <PoweroffOutlined />
-                                        普通重启
+                                        Normal Restart
                                     </a-menu-item>
                                     <a-menu-divider />
                                     <a-menu-item key="login" @click="showRestartConfirm({ loginMode: true })">
                                         <LoginOutlined />
-                                        登录模式重启
+                                        Login Mode Restart
                                     </a-menu-item>
-                                    <a-sub-menu v-if="workers.length > 1" key="login-worker" title="指定 Worker 登录">
+                                    <a-sub-menu v-if="workers.length > 1" key="login-worker" title="specified Worker login">
                                         <template #icon>
                                             <LoginOutlined />
                                         </template>
@@ -206,18 +206,18 @@ const handleDeleteSelectedFolders = async () => {
                             </template>
                         </a-dropdown-button>
 
-                        <a-popconfirm ok-text="确定" cancel-text="取消" @confirm="handleStop" placement="topRight">
+                        <a-popconfirm ok-text="OK" cancel-text="Cancel" @confirm="handleStop" placement="topRight">
                             <template #title>
                                 <div style="width: 240px;">
-                                    <div style="font-weight: 500; margin-bottom: 4px;">确定要停止服务吗？</div>
-                                    <div style="font-size: 12px; color: #f5222d;">停止后服务将完全终止，需要手动重新启动。</div>
+                                    <div style="font-weight: 500; margin-bottom: 4px;">Are you sure you want to stop the service??</div>
+                                    <div style="font-size: 12px; color: #f5222d;">The service will be completely terminated and will need to be restarted manually.</div>
                                 </div>
                             </template>
                             <a-button type="primary" danger size="large">
                                 <template #icon>
                                     <StopOutlined />
                                 </template>
-                                停止
+                                stop
                             </a-button>
                         </a-popconfirm>
                     </a-space>
@@ -225,80 +225,80 @@ const handleDeleteSelectedFolders = async () => {
             </div>
         </a-card>
 
-        <!-- 重启确认模态框 -->
-        <a-modal v-model:open="restartConfirmVisible" title="确认重启" @ok="confirmRestart" ok-text="确定" cancel-text="取消"
+        <!-- Restart confirmation mode box -->
+        <a-modal v-model:open="restartConfirmVisible" title="Confirm restart" @ok="confirmRestart" ok-text="OK" cancel-text="Cancel"
             :width="400">
             <div style="padding: 12px 0;">
-                <p v-if="!pendingRestartOptions.loginMode">确定要重启服务吗？</p>
+                <p v-if="!pendingRestartOptions.loginMode">Are you sure you want to restart the service??</p>
                 <p v-else-if="pendingRestartOptions.workerName">
-                    确定要以<b>登录模式</b>重启服务吗？<br />
-                    <span style="color: #1890ff;">仅初始化 Worker: {{ pendingRestartOptions.workerName }}</span>
+                    Make sure it's by<b>login mode</b>Restart service??<br />
+                    <span style="color: #1890ff;">Initialize only Worker: {{ pendingRestartOptions.workerName }}</span>
                 </p>
-                <p v-else>确定要以<b>登录模式</b>重启服务吗？</p>
+                <p v-else>Make sure it's by<b>login mode</b>Restart service??</p>
             </div>
         </a-modal>
 
-        <!-- 缓存管理板块 -->
-        <a-card title="缓存管理" :bordered="false" style="width: 100%;">
+        <!-- Cache Manager -->
+        <a-card title="Cache Management" :bordered="false" style="width: 100%;">
             <a-row :gutter="[16, 16]">
-                <!-- 清理缓存 -->
+                <!-- clear cache -->
                 <a-col :xs="24" :md="12">
                     <a-card style="height: 100%;"
                         :body-style="{ display: 'flex', flexDirection: 'column', height: '100%' }">
                         <div style="flex: 1;">
                             <div style="display: flex; align-items: center; margin-bottom: 12px;">
                                 <DeleteOutlined style="font-size: 24px; color: #1890ff; margin-right: 8px;" />
-                                <div style="font-weight: 600; font-size: 16px;">清理缓存文件夹</div>
+                                <div style="font-weight: 600; font-size: 16px;">Clear Cache Folder</div>
                             </div>
                             <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 16px;">
-                                清理项目运行过程中可能会遗留的临时缓存文件（如遇到错误时遗留的图片），<br>
-                                不会影响用户数据和配置<strong style="color: #ff4d4f;">有任务运行时请勿执行</strong>
+                                Temporary cache files that may be left during the cleanup project operation (e.g. pictures left in case of error)),<br>
+                                It doesn't affect user data and configuration.<strong style="color: #ff4d4f;">Do not execute a task while running</strong>
                             </div>
                         </div>
-                        <a-popconfirm title="确定要清理缓存文件夹吗？" ok-text="确定" cancel-text="取消" @confirm="handleClearCache">
+                        <a-popconfirm title="Are you sure you want to clean the cache folder??" ok-text="OK" cancel-text="Cancel" @confirm="handleClearCache">
                             <a-button type="primary" block>
                                 <template #icon>
                                     <DeleteOutlined />
                                 </template>
-                                清理缓存
+                                clear cache
                             </a-button>
                         </a-popconfirm>
                     </a-card>
                 </a-col>
 
-                <!-- 删除实例数据 -->
+                <!-- Remove instance data -->
                 <a-col :xs="24" :md="12">
                     <a-card style="height: 100%;"
                         :body-style="{ display: 'flex', flexDirection: 'column', height: '100%' }">
                         <div style="flex: 1;">
                             <div style="display: flex; align-items: center; margin-bottom: 12px;">
                                 <FolderOutlined style="font-size: 24px; color: #ff4d4f; margin-right: 8px;" />
-                                <div style="font-weight: 600; font-size: 16px;">删除实例数据文件夹</div>
+                                <div style="font-weight: 600; font-size: 16px;">Remove instance data folder</div>
                             </div>
                             <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 16px;">
-                                删除所有浏览器实例的用户数据文件夹，<br>
-                                包括 Cookie、本地存储等，<strong style="color: #ff4d4f;">请谨慎操作</strong>
+                                Remove user data folders for all browser examples,<br>
+                                Including Cookie, Local storage, etc.,<strong style="color: #ff4d4f;">Please be careful.</strong>
                             </div>
                         </div>
                         <a-button danger block @click="handleOpenInstanceDrawer">
                             <template #icon>
                                 <FolderOutlined />
                             </template>
-                            管理实例数据
+                            Manage instance data
                         </a-button>
                     </a-card>
                 </a-col>
             </a-row>
         </a-card>
 
-        <!-- 实例数据文件夹管理抽屉 -->
-        <a-drawer v-model:open="instanceDrawerOpen" title="管理实例数据文件夹" placement="right" width="500">
+        <!-- Case data folder management drawer -->
+        <a-drawer v-model:open="instanceDrawerOpen" title="Manage instance data folders" placement="right" width="500">
             <div style="margin-bottom: 16px;">
                 <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 12px;">
-                    选择要删除的实例数据文件夹，删除后无法恢复，请谨慎操作
+                    Select the instance data folder to delete, which cannot be restored after deletion, be careful
                 </div>
 
-                <!-- 文件夹列表 -->
+                <!-- Folder List -->
                 <a-list :data-source="instanceFolders" bordered>
                     <template #renderItem="{ item }">
                         <a-list-item>
@@ -311,9 +311,9 @@ const handleDeleteSelectedFolders = async () => {
                                 </template>
                                 <template #description>
                                     <div style="font-size: 12px; margin-top: 4px;">
-                                        <div>路径: {{ item.path }}</div>
-                                        <div>关联实例: {{ item.instance }}</div>
-                                        <div>大小: {{ item.size }}</div>
+                                        <div>Path: {{ item.path }}</div>
+                                        <div>Association Examples: {{ item.instance }}</div>
+                                        <div>Size: {{ item.size }}</div>
                                     </div>
                                 </template>
                             </a-list-item-meta>
@@ -322,25 +322,25 @@ const handleDeleteSelectedFolders = async () => {
                 </a-list>
             </div>
 
-            <!-- 抽屉底部操作按钮 -->
+            <!-- Bottom action button for drawers -->
             <template #footer>
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <div style="font-size: 12px; color: #8c8c8c;">
-                        已选择 {{ selectedFolders.length }} 个文件夹
+                        Selected {{ selectedFolders.length }} Folder
                     </div>
                     <div>
                         <a-button style="margin-right: 8px;" @click="instanceDrawerOpen = false">
-                            取消
+                            Cancel
                         </a-button>
-                        <a-popconfirm placement="topRight" ok-text="确定删除" cancel-text="取消"
+                        <a-popconfirm placement="topRight" ok-text="Delete" cancel-text="Cancel"
                             @confirm="handleDeleteSelectedFolders">
                             <template #title>
                                 <div style="white-space: nowrap;">
-                                    确定要删除选中的 {{ selectedFolders.length }} 个文件夹吗？
+                                    Make sure to delete the selected {{ selectedFolders.length }} A folder??
                                 </div>
                             </template>
                             <a-button type="primary" danger :disabled="selectedFolders.length === 0">
-                                删除选中项
+                                Delete Selected
                             </a-button>
                         </a-popconfirm>
                     </div>

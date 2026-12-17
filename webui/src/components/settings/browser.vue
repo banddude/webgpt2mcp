@@ -4,17 +4,17 @@ import { useSettingsStore } from '@/stores/settings';
 
 const settingsStore = useSettingsStore();
 
-// 表单数据
+// Form data
 const formData = reactive({
     path: '',
     headless: false,
     fission: true,
     humanizeCursor: false, // false | true | 'camou'
-    // CSS 性能优化
+    // CSS Performance optimization
     cssAnimation: false,
     cssFilter: false,
     cssFont: false,
-    // 全局代理
+    // Global Agent
     proxyEnable: false,
     proxyType: 'http',
     proxyHost: '127.0.0.1',
@@ -29,11 +29,11 @@ onMounted(async () => {
     const cfg = settingsStore.browserConfig || {};
     formData.path = cfg.path || '';
     formData.headless = cfg.headless || false;
-    formData.fission = cfg.fission !== false; // 默认 true
-    // humanizeCursor: false=禁用, true=ghost-cursor, 'camou'=Camoufox内置
+    formData.fission = cfg.fission!== false; // default true
+    // humanizeCursor: false=Disable, true=ghost-cursor, 'camou'=Camoufox Internal
     formData.humanizeCursor = cfg.humanizeCursor ?? false;
 
-    // CSS 性能优化
+    // CSS Performance optimization
     if (cfg.cssInject) {
         formData.cssAnimation = cfg.cssInject.animation || false;
         formData.cssFilter = cfg.cssInject.filter || false;
@@ -51,7 +51,7 @@ onMounted(async () => {
     }
 });
 
-// 保存设置
+// Save Settings
 const handleSave = async () => {
     const config = {
         path: formData.path,
@@ -79,93 +79,93 @@ const handleSave = async () => {
 
 <template>
     <a-layout style="background: transparent;">
-        <a-card title="浏览器设置" :bordered="false" style="width: 100%;">
+        <a-card title="Browser Settings" :bordered="false" style="width: 100%;">
             <a-row :gutter="[16, 16]">
-                <!-- 浏览器可执行文件路径 -->
+                <!-- Browser Executable File Path -->
                 <a-col :xs="24" :md="24">
                     <div style="margin-bottom: 8px;">
-                        <div style="font-weight: 600; margin-bottom: 4px;">浏览器可执行文件路径</div>
+                        <div style="font-weight: 600; margin-bottom: 4px;">Browser Executable File Path</div>
                         <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 8px;">
-                            留空则使用 Camoufox 默认下载路径<br>
-                            Windows示例: C:\camoufox\camoufox.exe<br>
-                            Linux示例: /opt/camoufox/camoufox
+                            Use empty Camoufox Default Download Path<br>
+                            Windows Example:: C:\camoufox\camoufox.exe<br>
+                            Linux Example:: /opt/camoufox/camoufox
                         </div>
-                        <a-input v-model:value="formData.path" placeholder="留空使用默认路径" />
+                        <a-input v-model:value="formData.path" placeholder="Use default path to leave empty" />
                     </div>
                 </a-col>
 
-                <!-- 无头模式 -->
+                <!-- Headless Mode -->
                 <a-col :xs="24" :md="12">
                     <div style="margin-bottom: 8px;">
-                        <div style="font-weight: 600; margin-bottom: 4px;">无头模式</div>
+                        <div style="font-weight: 600; margin-bottom: 4px;">Headless Mode</div>
                         <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 8px;">
-                            启用后浏览器无界面化运行<br>
-                            登录模式和 Xvfb 模式会无视该设置强行禁用无头模式
+                            Run without an interface on the enabled browser<br>
+                            Login Mode and Xvfb Mode will ignore the settings and force the headless mode to be disabled.
                         </div>
                         <a-switch v-model:checked="formData.headless" />
                         <span style="margin-left: 8px;">
-                            {{ formData.headless ? '已启用' : '未启用' }}
+                            {{ formData.headless? 'enabled': 'Not enabled' }}
                         </span>
                     </div>
                 </a-col>
 
-                <!-- 站点隔离 (Fission) -->
+                <!-- Site quarantine. (Fission) -->
                 <a-col :xs="24" :md="12">
                     <div style="margin-bottom: 8px;">
-                        <div style="font-weight: 600; margin-bottom: 4px;">站点隔离 (fission.autostart)</div>
+                        <div style="font-weight: 600; margin-bottom: 4px;">Site quarantine. (fission.autostart)</div>
                         <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 8px;">
-                            关闭可低内存占用，适合低配服务器<br>
-                            正常 FireFox 用户是默认开启的，请酌情关闭<br>
-                            <span style="color: #faad14;">⚠️ 反爬检测可能通过检测单进程或者跨进程延迟来识别自动化特征</span>
+                            Closeable low memory occupancy, suitable for low fit servers<br>
+                            Normal FireFox The user is default-opened, please close as appropriate<br>
+                            <span style="color: #faad14;">⚠️ Anti-climbing detection may identify automated features through a single test process or delays across processes</span>
                         </div>
                         <a-switch v-model:checked="formData.fission" />
                         <span style="margin-left: 8px;">
-                            {{ formData.fission ? '已启用' : '已关闭 (省内存)' }}
+                            {{ formData.fission? 'enabled': 'Closed (Save Memory)' }}
                         </span>
                     </div>
                 </a-col>
 
-                <!-- 拟人鼠标轨迹 -->
+                <!-- Mouse trail -->
                 <a-col :xs="24" :md="24">
                     <div style="margin-bottom: 8px;">
-                        <div style="font-weight: 600; margin-bottom: 4px;">拟人鼠标轨迹模式</div>
+                        <div style="font-weight: 600; margin-bottom: 4px;">Mouse trail mode</div>
                         <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 8px;">
-                            控制鼠标点击的拟人化程度，影响性能和反爬检测风险
+                            Control the extent to which mouse clicks are humanized, affecting performance and the risk of anti-crawling
                         </div>
                         <a-segmented v-model:value="formData.humanizeCursor" block :options="[
-                            { label: '禁用 (性能最佳)', value: false },
-                            { label: 'Ghost-Cursor (更拟人)', value: true },
-                            { label: 'Camoufox内置 (平衡)', value: 'camou' }
+                            { label: 'Disabled (fastest)', value: false },
+                            { label: 'Ghost-Cursor (more human-like)', value: true },
+                            { label: 'Camoufox Internal (Balance)', value: 'camou' }
                         ]" />
                         <div style="font-size: 11px; color: #8c8c8c; margin-top: 6px;">
-                            <span v-if="formData.humanizeCursor === false">使用 Playwright 原生点击，性能最好，但可能被检测为自动化</span>
-                            <span v-else-if="formData.humanizeCursor === true">使用项目优化的 ghost-cursor
-                                模拟人类鼠标轨迹（如不会点击正中心），性能稍差</span>
-                            <span v-else>使用 Camoufox 内置的 humanize 功能，性能与拟人化的平衡选择</span>
+                            <span v-if="formData.humanizeCursor === false">use Playwright Native clicks, best performance, but could be tested for automation.</span>
+                            <span v-else-if="formData.humanizeCursor === true">Use project optimization ghost-cursor
+                                Simulates human mouse tracks (if no positive clicks) with slightly less performance</span>
+                            <span v-else>use Camoufox Embedded humanize Function, performance and humanized balance choices</span>
                         </div>
                     </div>
                 </a-col>
             </a-row>
 
-            <!-- 全局代理设置（折叠面板） -->
+            <!-- Global proxy settings (folding panel)) -->
             <div style="margin-top: 16px;">
                 <a-collapse>
-                    <a-collapse-panel key="proxy" header="全局代理设置">
+                    <a-collapse-panel key="proxy" header="Global Proxy Settings">
                         <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 16px;">
-                            如果实例没有独立配置代理，将使用此全局代理配置
+                            If the instance does not have an independent configuration agent, this global proxy will be used
                         </div>
 
-                        <!-- 是否启用代理 -->
+                        <!-- Whether to Enable Proxy -->
                         <div style="margin-bottom: 16px;">
                             <a-switch v-model:checked="formData.proxyEnable" />
                             <span style="margin-left: 8px;">
-                                {{ formData.proxyEnable ? '已启用全局代理' : '未启用全局代理' }}
+                                {{ formData.proxyEnable? 'Global Agent enabled': 'No global agent enabled' }}
                             </span>
                         </div>
 
-                        <!-- 代理类型 -->
+                        <!-- Proxy Type -->
                         <div style="margin-bottom: 16px;" v-if="formData.proxyEnable">
-                            <div style="font-weight: 600; margin-bottom: 8px;">代理类型</div>
+                            <div style="font-weight: 600; margin-bottom: 8px;">Proxy Type</div>
                             <a-segmented v-model:value="formData.proxyType" block :options="[
                                 { label: 'HTTP', value: 'http' },
                                 { label: 'SOCKS5', value: 'socks5' }
@@ -173,102 +173,102 @@ const handleSave = async () => {
                         </div>
 
                         <a-row :gutter="16" v-if="formData.proxyEnable">
-                            <!-- 代理主机 -->
+                            <!-- Proxy Host -->
                             <a-col :xs="24" :md="12">
                                 <div style="margin-bottom: 16px;">
-                                    <div style="font-weight: 600; margin-bottom: 8px;">代理主机</div>
-                                    <a-input v-model:value="formData.proxyHost" placeholder="例如: 127.0.0.1" />
+                                    <div style="font-weight: 600; margin-bottom: 8px;">Proxy Host</div>
+                                    <a-input v-model:value="formData.proxyHost" placeholder="e.g.: 127.0.0.1" />
                                 </div>
                             </a-col>
 
-                            <!-- 代理端口 -->
+                            <!-- Proxy Port -->
                             <a-col :xs="24" :md="12">
                                 <div style="margin-bottom: 16px;">
-                                    <div style="font-weight: 600; margin-bottom: 8px;">代理端口</div>
+                                    <div style="font-weight: 600; margin-bottom: 8px;">Proxy Port</div>
                                     <a-input-number v-model:value="formData.proxyPort" :min="1" :max="65535"
-                                        style="width: 100%" placeholder="例如: 7890" />
+                                        style="width: 100%" placeholder="e.g.: 7890" />
                                 </div>
                             </a-col>
                         </a-row>
 
-                        <!-- 是否需要验证 -->
+                        <!-- Whether authentication is required -->
                         <div style="margin-bottom: 16px;" v-if="formData.proxyEnable">
-                            <div style="font-weight: 600; margin-bottom: 8px;">代理认证</div>
+                            <div style="font-weight: 600; margin-bottom: 8px;">Proxy Authentication</div>
                             <a-switch v-model:checked="formData.proxyAuth" />
                             <span style="margin-left: 8px;">
-                                {{ formData.proxyAuth ? '需要认证' : '无需认证' }}
+                                {{ formData.proxyAuth? 'Authentication required': 'No authentication required' }}
                             </span>
                         </div>
 
                         <a-row :gutter="16" v-if="formData.proxyEnable && formData.proxyAuth">
-                            <!-- 用户名 -->
+                            <!-- Username -->
                             <a-col :xs="24" :md="12">
                                 <div style="margin-bottom: 16px;">
-                                    <div style="font-weight: 600; margin-bottom: 8px;">用户名</div>
-                                    <a-input v-model:value="formData.proxyUser" placeholder="请输入用户名" />
+                                    <div style="font-weight: 600; margin-bottom: 8px;">Username</div>
+                                    <a-input v-model:value="formData.proxyUser" placeholder="Please enter a username" />
                                 </div>
                             </a-col>
 
-                            <!-- 密码 -->
+                            <!-- Password -->
                             <a-col :xs="24" :md="12">
                                 <div style="margin-bottom: 16px;">
-                                    <div style="font-weight: 600; margin-bottom: 8px;">密码</div>
-                                    <a-input-password v-model:value="formData.proxyPasswd" placeholder="请输入密码" />
+                                    <div style="font-weight: 600; margin-bottom: 8px;">Password</div>
+                                    <a-input-password v-model:value="formData.proxyPasswd" placeholder="Please enter the password." />
                                 </div>
                             </a-col>
                         </a-row>
                     </a-collapse-panel>
 
-                    <!-- CSS 性能优化 -->
-                    <a-collapse-panel key="cssInject" header="CSS 性能优化注入">
-                        <a-alert message="⚡ 适用于无 GPU 的服务器环境，通过禁用网页特效来降低 CPU 压力" type="info" show-icon
+                    <!-- CSS Performance optimization -->
+                    <a-collapse-panel key="cssInject" header="CSS Optimised infusion of performance">
+                        <a-alert message="⚡ Applicable to None GPU Could not close temporary folder:%s CPU Pressure" type="info" show-icon
                             style="margin-bottom: 16px;" />
 
-                        <!-- 禁用动画 -->
+                        <!-- Disable Animation -->
                         <div style="margin-bottom: 16px; padding: 12px; background: #fafafa; border-radius: 6px;">
                             <div style="display: flex; align-items: center; justify-content: space-between;">
                                 <div>
-                                    <div style="font-weight: 600; margin-bottom: 4px;">禁用网页动画</div>
+                                    <div style="font-weight: 600; margin-bottom: 4px;">Disable Web Animation</div>
                                     <div style="font-size: 12px; color: #8c8c8c;">
-                                        移除 transition 和 animation，显著降低 CPU 持续占用
+                                        Remove transition and animation, Significant decrease CPU Ongoing occupation
                                     </div>
-                                    <a-tag color="green" style="margin-top: 6px;">风险：低</a-tag>
+                                    <a-tag color="green" style="margin-top: 6px;">Risk: low</a-tag>
                                     <span style="font-size: 11px; color: #389e0d; margin-left: 8px;">
-                                        几乎不影响浏览器指纹，但可能导致部分网页布局异常
+                                        Almost without prejudice to browser fingerprints, but could cause some of the page layouts to be abnormal.
                                     </span>
                                 </div>
                                 <a-switch v-model:checked="formData.cssAnimation" />
                             </div>
                         </div>
 
-                        <!-- 禁用滤镜 -->
+                        <!-- Disable Filter -->
                         <div style="margin-bottom: 16px; padding: 12px; background: #fafafa; border-radius: 6px;">
                             <div style="display: flex; align-items: center; justify-content: space-between;">
                                 <div>
-                                    <div style="font-weight: 600; margin-bottom: 4px;">禁用滤镜和阴影</div>
+                                    <div style="font-weight: 600; margin-bottom: 4px;">Disable Filters and Shadows</div>
                                     <div style="font-size: 12px; color: #8c8c8c;">
-                                        移除 blur(模糊)、box-shadow(阴影) 等复杂渲染
+                                        Remove blur(Blur), box-shadow(Shadow) Waiting for complicated rendering.
                                     </div>
-                                    <a-tag color="orange" style="margin-top: 6px;">风险：中</a-tag>
+                                    <a-tag color="orange" style="margin-top: 6px;">Risk: Medium</a-tag>
                                     <span style="font-size: 11px; color: #faad14; margin-left: 8px;">
-                                        界面会变丑，少数反爬可能检测样式计算结果
+                                        The interface becomes ugly, and a few back-crawlings are likely to test the style calculations.
                                     </span>
                                 </div>
                                 <a-switch v-model:checked="formData.cssFilter" />
                             </div>
                         </div>
 
-                        <!-- 降低字体渲染 -->
+                        <!-- Lower font rendering -->
                         <div style="padding: 12px; background: #fff2f0; border-radius: 6px; border: 1px solid #ffccc7;">
                             <div style="display: flex; align-items: center; justify-content: space-between;">
                                 <div>
-                                    <div style="font-weight: 600; margin-bottom: 4px;">降低字体渲染质量</div>
+                                    <div style="font-weight: 600; margin-bottom: 4px;">Lower Font Rendering</div>
                                     <div style="font-size: 12px; color: #8c8c8c;">
-                                        强制使用极速渲染模式，微量减少 CPU 绘图压力
+                                        Force a hypersonic rendering mode with a slight reduction CPU Drawing Pressure
                                     </div>
-                                    <a-tag color="red" style="margin-top: 6px;">⚠️ 风险：高</a-tag>
+                                    <a-tag color="red" style="margin-top: 6px;">⚠️ Risk: High</a-tag>
                                     <div style="font-size: 11px; color: #cf1322; margin-top: 4px;">
-                                        会导致文字边缘有锯齿，且可能导致字体指纹与标准浏览器不符，易被高级反爬识别
+                                        It leads to serries on the edges of text and may result in font fingerprints that are not in line with standard browsers and are easily re-crawled to higher levels.
                                     </div>
                                 </div>
                                 <a-switch v-model:checked="formData.cssFont" />
@@ -278,10 +278,10 @@ const handleSave = async () => {
                 </a-collapse>
             </div>
 
-            <!-- 保存按钮（右下角） -->
+            <!-- Save button (bottom right corner)) -->
             <div style="display: flex; justify-content: flex-end; margin-top: 24px;">
                 <a-button type="primary" @click="handleSave">
-                    保存设置
+                    Save Settings
                 </a-button>
             </div>
         </a-card>

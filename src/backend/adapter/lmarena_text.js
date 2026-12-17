@@ -1,5 +1,5 @@
 /**
- * @fileoverview LMArena 文本生成适配器
+ * @fileoverview LMArena Text Generation Adapter
  */
 
 import {
@@ -17,40 +17,40 @@ import {
 } from '../utils/index.js';
 import { logger } from '../../utils/logger.js';
 
-// --- 配置常量 ---
+// --- Configure Constant ---
 const TARGET_URL = 'https://arena.ai/text/direct';
 const TARGET_URL_SEARCH = 'https://arena.ai/search/direct';
 
 /**
- * 执行生图任务
- * @param {object} context - 浏览器上下文 { page, client }
- * @param {string} prompt - 提示词
- * @param {string[]} imgPaths - 图片路径数组
- * @param {string} [modelId] - 指定的模型 ID (可选)
- * @param {object} [meta={}] - 日志元数据
- * @returns {Promise<{image?: string, text?: string, error?: string}>} 生成结果
+ * I'm on a biograph assignment.
+ * @param {object} context - Browser Context { page, client }
+ * @param {string} prompt - prompt
+ * @param {string[]} imgPaths - Picture path array
+ * @param {string} [modelId] - Specified model ID (Optional)
+ * @param {object} [meta={}] - log metadata
+ * @returns {Promise<{image?: string, text?: string, error?: string}>} Generate Results
  */
 async function generate(context, prompt, imgPaths, modelId, meta = {}) {
     const { page, config } = context;
     const waitTimeout = config?.backend?.pool?.waitTimeout ?? 120000;
     const textareaSelector = 'textarea';
 
-    // Worker 已验证，直接解析模型配置
+    // Worker Verifyed, Direct Parsing Model Configuration
     const modelConfig = manifest.models.find(m => m.id === modelId);
     const { search } = modelConfig || {};
     const targetUrl = search ? TARGET_URL_SEARCH : TARGET_URL;
 
     try {
-        logger.info('适配器', `开启新会话... (搜索模式: ${!!search})`, meta);
+        logger.info('adapter', `Open New Session... (Search Mode: ${!!search})`, meta);
         await gotoWithCheck(page, targetUrl);
 
-        // 1. 等待输入框加载
+        // 1. Waiting for input box to load
         await waitForInput(page, textareaSelector, { click: false });
 
-        // 2. 选择模型
+        // 2. Select Model
         if (modelId) {
-            logger.debug('适配器', `选择模型: ${modelId}`, meta);
-            // 使用键盘导航展开模型选择框：按两次 Shift+Tab 然后 Enter
+            logger.debug('adapter', `Select Model: ${modelId}`, meta);
+            // Expand model selection box using keyboard navigation: press twice Shift+Tab And then... Enter
             await page.keyboard.down('Shift');
             await page.keyboard.press('Tab');
             await page.keyboard.press('Tab');
@@ -58,16 +58,16 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
             await sleep(100, 200);
             await page.keyboard.press('Enter');
 
-            // 获取模型配置，优先使用 codeName，否则使用 id
+            // Get model configuration, give priority to use codeName, _Other Organiser id
             const searchText = modelConfig?.codeName || modelId;
 
-            // 模拟粘贴输入模型名称
+            // Simulate the name of the paste input model
             await page.evaluate((text) => {
                 document.execCommand('insertText', false, text);
             }, searchText);
 
-            // 等待过滤完成：第一个选项包含目标模型的主 ID
-            // searchText 可能是 codeName（含括号说明），但过滤后的选项应该包含 modelId
+            // Waiting for filter to complete: the first option contains the main of the target model ID
+            // searchText Maybe. codeName(with parenthesis) but filtered options should include modelId
             try {
                 await page.waitForFunction(
                     (targetId) => {
@@ -78,27 +78,27 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
                     { timeout: 5000 }
                 );
             } catch {
-                // 超时也继续，可能列表结构不同
-                logger.debug('适配器', `等待模型选项过滤超时，继续执行`, meta);
+                // Timeout also continues. Maybe the list structure is different.
+                logger.debug('adapter', `Waiting for model options to filter over time, continue`, meta);
             }
             await sleep(300, 500);
             await page.keyboard.press('Enter');
         }
 
-        // 3. 上传图片
+        // 3. Upload pictures
         if (imgPaths && imgPaths.length > 0) {
-            logger.info('适配器', `开始上传 ${imgPaths.length} 张图片`, meta);
+            logger.info('adapter', `Start Uploading ${imgPaths.length} images`, meta);
             await pasteImages(page, textareaSelector, imgPaths, {}, meta);
-            logger.info('适配器', '图片上传完成', meta);
+            logger.info('adapter', 'Image upload complete', meta);
         }
 
-        // 4. 填写提示词
+        // 4. Fill in hints
         await safeClick(page, textareaSelector, { bias: 'input' });
-        logger.info('适配器', '输入提示词...', meta);
+        logger.info('adapter', 'enter prompt...', meta);
         await humanType(page, textareaSelector, prompt);
 
-        // 5. 先启动 API 监听
-        logger.debug('适配器', '启动 API 监听...', meta);
+        // 5. Start first. API listen
+        logger.debug('adapter', 'start API listen...', meta);
         const responsePromise = waitApiResponse(page, {
             urlMatch: '/nextjs-api/stream',
             method: 'POST',
@@ -106,40 +106,40 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
             meta
         });
 
-        // 6. 发送提示词
-        logger.info('适配器', '发送提示词...', meta);
+        // 6. send prompt
+        logger.info('adapter', 'send prompt...', meta);
         await safeClick(page, 'button[type="submit"]', { bias: 'button' });
 
-        logger.info('适配器', '等待生成结果...', meta);
+        logger.info('adapter', 'Waiting for the results to be generated...', meta);
 
-        // 7. 等待 API 响应
+        // 7. waiting API response
         let response;
         try {
             response = await responsePromise;
         } catch (e) {
-            // 使用公共错误处理
+            // Use public error processing
             const pageError = normalizePageError(e, meta);
             if (pageError) return pageError;
             throw e;
         }
 
-        // 7. 解析响应结果
+        // 7. Parsing Response Results
         const content = await response.text();
 
-        // 8. 检查 HTTP 错误
+        // 8. check HTTP error
         const httpError = normalizeHttpError(response, content);
         if (httpError) {
-            logger.error('适配器', `请求生成时返回错误: ${httpError.error}`, meta);
-            return { error: `请求生成时返回错误: ${httpError.error}` };
+            logger.error('adapter', `Return error on request generation: ${httpError.error}`, meta);
+            return { error: `Return error on request generation: ${httpError.error}` };
         }
 
-        // 9. 解析文本流
-        // SSE 格式说明:
-        // - a0: 回复内容（最终文本）
-        // - ag: 思考过程 (thinking/reasoning) - 仅 thinking 模型有
-        // - a2: 心跳 [{"type":"heartbeat"}]
-        // - ad: 结束标记 {"finishReason":"stop"}
-        // 示例:
+        // 9. Parsing Text Streams
+        // SSE Format Description:
+        // - a0: Response (final text))
+        // - ag: Thinking process. (thinking/reasoning) - Only thinking There's a model.
+        // - a2: heartbeat [{"type":"heartbeat"}]
+        // - ad: End Tags {"finishReason":"stop"}
+        // Example::
         // ag:"Let me think..."
         // a0:"Hello"
         // a0:" World"
@@ -154,60 +154,60 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
                     const textPart = JSON.parse(line.substring(3));
                     fullText += textPart;
                 } catch (e) {
-                    logger.warn('适配器', `解析文本块失败: ${line}`, meta);
+                    logger.warn('adapter', `Failed to parse text block: ${line}`, meta);
                 }
             } else if (line.startsWith('ag:')) {
-                // 思考过程内容
+                // Content of the process of reflection
                 try {
                     const thinkPart = JSON.parse(line.substring(3));
                     thinkingText += thinkPart;
                 } catch (e) {
-                    logger.warn('适配器', `解析思考块失败: ${line}`, meta);
+                    logger.warn('adapter', `Parsing Thinking Block failed: ${line}`, meta);
                 }
             }
         }
 
         if (fullText) {
-            logger.info('适配器', `获取文本成功，长度: ${fullText.length}`, meta);
+            logger.info('adapter', `Obtained text successfully, length: ${fullText.length}`, meta);
             const result = { text: fullText };
-            // 如果有思考过程，添加到 reasoning 字段
+            // If you think about it, add it to reasoning Fields
             if (thinkingText.trim()) {
-                logger.info('适配器', `获取思考过程，长度: ${thinkingText.length}`, meta);
+                logger.info('adapter', `Get the thought process, length: ${thinkingText.length}`, meta);
                 result.reasoning = thinkingText;
             }
             return result;
         } else {
-            logger.warn('适配器', '未解析到有效文本内容', { ...meta, preview: content.substring(0, 150) });
-            // 如果没解析到 a0，尝试直接返回原始内容防空
-            return { error: '未解析到有效文本内容' };
+            logger.warn('adapter', 'Could not close temporary folder:%s', {...meta, preview: content.substring(0, 150) });
+            // If you don't figure it out, a0, Try to go straight back to the original content.
+            return { error: 'Could not close temporary folder:%s' };
         }
 
     } catch (err) {
-        // 顶层错误处理
+        // Top Level Error Processing
         const pageError = normalizePageError(err, meta);
         if (pageError) return pageError;
 
-        logger.error('适配器', '生成任务失败', { ...meta, error: err.message });
-        return { error: `生成任务失败: ${err.message}` };
+        logger.error('adapter', 'task generation failed', {...meta, error: err.message });
+        return { error: `task generation failed: ${err.message}` };
     } finally { }
 }
 
 /**
- * 适配器 manifest
+ * adapter manifest
  */
 export const manifest = {
     id: 'lmarena_text',
-    displayName: 'LMArena (文本生成)',
-    description: '使用 LMArena 平台生成文本，支持多种大语言模型和搜索模式。需要已登录的 LMArena 账户，若不登录会频繁弹出人机验证码且有速率限制。',
+    displayName: 'LMArena (text generation)',
+    description: 'use LMArena Platform generates text that supports multiple language models and search modes. LMArena Account, with frequent ejection machine authentication codes and speed limits if not entered.',
 
-    // 入口 URL
+    // entry point URL
     getTargetUrl(config, workerConfig) {
         return TARGET_URL;
     },
 
-    // 模型列表
+    // model list
     models: [
-        // --- 文本模型 ---
+        // --- Text Model ---
         { id: 'claude-sonnet-4-5-20250929', imagePolicy: 'forbidden', type: 'text' },
         { id: 'gemini-2.5-pro', imagePolicy: 'optional', type: 'text' },
         { id: 'claude-haiku-4-5-20251001', imagePolicy: 'forbidden', type: 'text' },
@@ -344,7 +344,7 @@ export const manifest = {
         { id: 'gemma-4-26b-a4b', imagePolicy: 'optional', type: 'text' },
         { id: 'gemma-4-31b', imagePolicy: 'optional', type: 'text' },
 
-        // --- 搜索模型 ---
+        // --- Search Model ---
         { id: 'claude-sonnet-4-6-search', imagePolicy: 'forbidden', type: 'text', search: true },
         { id: 'gpt-5.2-search', imagePolicy: 'forbidden', type: 'text', search: true },
         { id: 'gemini-3-flash-grounding', imagePolicy: 'forbidden', type: 'text', search: true },
@@ -363,9 +363,9 @@ export const manifest = {
         { id: 'gpt-5.1-search-sp', imagePolicy: 'forbidden', type: 'text', search: true },
     ],
 
-    // 无需导航处理器
+    // No navigation processor required
     navigationHandlers: [],
 
-    // 核心生图方法
+    // Core biograph methodology
     generate
 };

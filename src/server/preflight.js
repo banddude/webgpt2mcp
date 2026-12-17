@@ -1,6 +1,6 @@
 /**
- * @fileoverview 服务器启动前自检模块
- * @description 检查补丁、Camoufox 可执行文件、version.json、GeoLite2 数据库和 better-sqlite3 是否就绪。
+ * @fileoverview Self-check module before server startup
+ * @description Check Patch,Camoufox Executable,version.json, GeoLite2 Databases and better-sqlite3 Ready or not.
  */
 
 import fs from 'fs';
@@ -13,9 +13,9 @@ import { CAMOUFOX_PATCHES } from '../../scripts/postinstall.js';
 const PROJECT_ROOT = process.cwd();
 
 /**
- * 计算文件的 MD5 哈希值
- * @param {string} filePath - 文件路径
- * @returns {string|null} MD5 哈希值，文件不存在返回 null
+ * Calculating Files MD5 Hash value
+ * @param {string} filePath - File Path
+ * @returns {string|null} MD5 Hash value, file does not return null
  */
 function getFileMD5(filePath) {
     if (!fs.existsSync(filePath)) return null;
@@ -25,7 +25,7 @@ function getFileMD5(filePath) {
 }
 
 /**
- * 获取 Camoufox 可执行文件路径（根据平台）
+ * get Camoufox Path to Executable Document (based on Platform))
  * @returns {string}
  */
 function getCamoufoxExecutablePath() {
@@ -42,19 +42,19 @@ function getCamoufoxExecutablePath() {
 }
 
 /**
- * 执行服务器启动前自检
+ * Perform server self-check before startup
  * @returns {{ ok: boolean, errors: string[] }}
  */
 export function preflight() {
     const errors = [];
 
-    // 1. 检查 better-sqlite3 预编译文件
+    // 1. check better-sqlite3 Pre-compiled documents
     const sqlitePath = path.join(PROJECT_ROOT, 'node_modules', 'better-sqlite3', 'build', 'Release', 'better_sqlite3.node');
     if (!fs.existsSync(sqlitePath)) {
-        errors.push('better-sqlite3 预编译文件缺失，请运行: npm run init');
+        errors.push('better-sqlite3 Synchronising folder failed:%s:%s: npm run init');
     }
 
-    // 2. 检查 camoufox-js 补丁（通过 MD5 对比，使用 postinstall.js 导出的补丁列表）
+    // 2. check camoufox-js Patch (passed) MD5 Compare, use postinstall.js Export Patch List)
     const patchDir = path.join(PROJECT_ROOT, 'patches');
     const targetDir = path.join(PROJECT_ROOT, 'node_modules', 'camoufox-js', 'dist');
 
@@ -66,32 +66,32 @@ export function preflight() {
         const targetHash = getFileMD5(targetPath);
 
         if (!patchHash) {
-            // 补丁源文件不存在，跳过检查
+            // Patch source file does not exist, skip check
             continue;
         }
 
         if (patchHash !== targetHash) {
-            errors.push('camoufox-js 补丁未应用，请运行: pnpm install');
-            break; // 只报告一次
+            errors.push('camoufox-js Patch not applied, please run: pnpm install');
+            break; // Just once.
         }
     }
 
-    // 3. 检查 Camoufox 可执行文件
+    // 3. check Camoufox Executable
     const executablePath = getCamoufoxExecutablePath();
     if (!fs.existsSync(executablePath)) {
-        errors.push(`Camoufox 可执行文件缺失，请运行: npm run init`);
+        errors.push(`Camoufox Executable file missing, please run: npm run init`);
     }
 
-    // 4. 检查 version.json
+    // 4. check version.json
     const versionJsonPath = path.join(PROJECT_ROOT, 'camoufox', 'version.json');
     if (!fs.existsSync(versionJsonPath)) {
-        errors.push('camoufox/version.json 缺失，请运行: npm run init');
+        errors.push('camoufox/version.json Missing, please run: npm run init');
     }
 
-    // 5. 检查 GeoLite2-City.mmdb
+    // 5. check GeoLite2-City.mmdb
     const geoDbPath = path.join(PROJECT_ROOT, 'camoufox', 'GeoLite2-City.mmdb');
     if (!fs.existsSync(geoDbPath)) {
-        errors.push('camoufox/GeoLite2-City.mmdb 缺失，请运行: npm run init');
+        errors.push('camoufox/GeoLite2-City.mmdb Missing, please run: npm run init');
     }
 
     return {
@@ -101,22 +101,22 @@ export function preflight() {
 }
 
 /**
- * 执行自检并在失败时退出程序
+ * Execute self-inspection and exit the application if it fails
  */
 export function runPreflight() {
-    logger.info('服务器', '正在执行自检...');
+    logger.info('server', 'Self-inspection in progress...');
 
     const result = preflight();
 
     if (!result.ok) {
-        logger.error('服务器', '自检失败，以下依赖缺失:');
+        logger.error('server', 'Self-check failed, following dependence missing:');
         for (const err of result.errors) {
-            logger.error('服务器', `  - ${err}`);
+            logger.error('server', `  - ${err}`);
         }
-        logger.error('服务器', '提示: 您可以使用 npm run init -- -custom 来自定义初始化步骤');
-        // 退出码 78 表示配置/依赖错误，看门狗不应自动重启
+        logger.error('server', 'tip: You can use npm run init -- -custom From the initial step of definition');
+        // Exit Code 78 _Other Organiser/It's wrong to rely on it. The guard dog shouldn't start automatically.
         process.exit(78);
     }
 
-    logger.info('服务器', '自检通过');
+    logger.info('server', 'Self-censorship');
 }

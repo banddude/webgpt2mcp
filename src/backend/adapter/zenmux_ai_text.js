@@ -1,5 +1,5 @@
 /**
- * @fileoverview ZenMux 文本生成适配器
+ * @fileoverview ZenMux Text Generation Adapter
  */
 
 import {
@@ -17,17 +17,17 @@ import {
 } from '../utils/index.js';
 import { logger } from '../../utils/logger.js';
 
-// Zenmux AI 输入框选择器
+// Zenmux AI Input Box Selector
 const INPUT_SELECTOR = '.chat-input-container textarea';
 const SEND_BUTTON_SELECTOR = '.input-actions-send button';
 
 /**
- * 生成文本
- * @param {object} context - 浏览器上下文 { page, client, config }
- * @param {string} prompt - 提示词
- * @param {string[]} imgPaths - 参考图片路径数组
- * @param {string} modelId - 模型 ID
- * @returns {Promise<{text?: string, error?: string}>} 生成结果
+ * Generate text
+ * @param {object} context - Browser Context { page, client, config }
+ * @param {string} prompt - prompt
+ * @param {string[]} imgPaths - Reference picture path array
+ * @param {string} modelId - model ID
+ * @returns {Promise<{text?: string, error?: string}>} Generate Results
  */
 async function generate(context, prompt, imgPaths, modelId, meta = {}) {
     const { page, config } = context;
@@ -36,46 +36,46 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
     try {
         const targetUrl = 'https://zenmux.ai/settings/chat';
 
-        // 解析模型ID
+        // Parsing Model ID
         const modelConfig = manifest.models.find(m => m.id === modelId);
         const { codeName, providers } = modelConfig;
 
-        // 导航到目标页面
-        logger.info('适配器', '开启新会话', meta);
+        // Navigate to Target Page
+        logger.info('adapter', 'Open New Session', meta);
         await gotoWithCheck(page, targetUrl);
 
-        // 点击 New Chat 按钮开启新对话
+        // Click New Chat button to open a new dialogue
         try {
             const newChatBtn = page.locator('span').filter({ hasText: /New Chat/ }).locator('..').first();
-            // 等待按钮出现（最多等待 5 秒）
+            // Waiting buttons appear (maximum waiting) 5 sec)
             await newChatBtn.waitFor({ state: 'visible', timeout: 5000 });
             await safeClick(page, newChatBtn, { bias: 'button' });
-            logger.debug('适配器', '已点击 New Chat 按钮', meta);
+            logger.debug('adapter', 'Clicked New Chat button', meta);
         } catch (e) {
-            logger.debug('适配器', `New Chat 按钮未找到或已在新会话中: ${e.message}`, meta);
+            logger.debug('adapter', `New Chat Button not found or already in a new session: ${e.message}`, meta);
         }
 
-        // 1. 等待输入框加载
-        logger.debug('适配器', '正在寻找输入框...', meta);
+        // 1. Waiting for input box to load
+        logger.debug('adapter', 'Looking for input box...', meta);
         await waitForInput(page, INPUT_SELECTOR, { click: false });
 
-        // 2. 上传图片 (如果有)
+        // 2. Upload pictures (If there is one...)
         if (imgPaths && imgPaths.length > 0) {
             const expectedUploads = imgPaths.length;
             let uploadedCount = 0;
 
-            logger.info('适配器', `开始上传 ${expectedUploads} 张图片`, meta);
+            logger.info('adapter', `Start Uploading ${expectedUploads} images`, meta);
 
             await pasteImages(page, INPUT_SELECTOR, imgPaths, {
                 uploadValidator: (response) => {
                     const url = response.url();
-                    // 监听 oss/upload POST 请求
+                    // listen oss/upload POST request
                     if (response.request().method() === 'POST' && url.includes('oss/upload')) {
                         if (response.status() === 200) {
                             uploadedCount++;
-                            logger.info('适配器', `图片上传进度: ${uploadedCount}/${expectedUploads}`, meta);
+                            logger.info('adapter', `Image Upload Progress: ${uploadedCount}/${expectedUploads}`, meta);
 
-                            // 所有图片上传完成
+                            // All pictures uploaded.
                             if (uploadedCount >= expectedUploads) {
                                 return true;
                             }
@@ -84,16 +84,16 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
                     return false;
                 }
             }, meta);
-            logger.info('适配器', '图片上传完成', meta);
+            logger.info('adapter', 'Image upload complete', meta);
         }
 
-        // 3. 输入提示词
-        logger.info('适配器', '输入提示词...', meta);
+        // 3. enter prompt
+        logger.info('adapter', 'enter prompt...', meta);
         await safeClick(page, INPUT_SELECTOR, { bias: 'input' });
         await humanType(page, INPUT_SELECTOR, prompt);
 
-        // 4. 设置请求拦截器（修改模型ID和providers）
-        logger.debug('适配器', '已启用请求拦截', meta);
+        // 4. Set up request interceptor (modify model)ID and providers)
+        logger.debug('adapter', 'Enabled Request Interdiction', meta);
         await page.unroute('**/*').catch(() => { });
 
         await page.route(url => url.href.includes('v1/chat/completions'), async (route) => {
@@ -105,19 +105,19 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
                 if (postData) {
                     let modified = false;
 
-                    // 修改模型 ID（使用 codeName）
+                    // Modify Model ID(use codeName)
                     if (postData.model) {
-                        logger.info('适配器', `已拦截请求，修改模型 ID: ${postData.model} -> ${codeName}`, meta);
+                        logger.info('adapter', `Intercepted requests, modified models ID: ${postData.model} -> ${codeName}`, meta);
                         postData.model = codeName;
                         modified = true;
                     }
 
-                    // 修改 providers（如果模型配置中有 providers）
+                    // Modify providers(If there's a model configuration providers)
                     if (providers && providers.length > 0) {
                         if (!postData.provider) postData.provider = {};
                         if (!postData.provider.routing) postData.provider.routing = {};
 
-                        logger.info('适配器', `已拦截请求，修改 providers: ${JSON.stringify(postData.provider.routing.providers)} -> ${JSON.stringify(providers)}`, meta);
+                        logger.info('adapter', `Intercepted requests, modified providers: ${JSON.stringify(postData.provider.routing.providers)} -> ${JSON.stringify(providers)}`, meta);
                         postData.provider.routing.providers = providers;
                         modified = true;
                     }
@@ -128,13 +128,13 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
                     }
                 }
             } catch (e) {
-                logger.error('适配器', '请求拦截处理失败', { ...meta, error: e.message });
+                logger.error('adapter', 'Request to intercept failed.', {...meta, error: e.message });
             }
             await route.continue();
         });
 
-        // 5. 先启动 API 监听
-        logger.debug('适配器', '启动 API 监听...', meta);
+        // 5. Start first. API listen
+        logger.debug('adapter', 'start API listen...', meta);
         const apiResponsePromise = waitApiResponse(page, {
             urlMatch: 'v1/chat/completions',
             method: 'POST',
@@ -142,13 +142,13 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
             meta
         });
 
-        // 6. 发送提示词
-        logger.info('适配器', '发送提示词...', meta);
+        // 6. send prompt
+        logger.info('adapter', 'send prompt...', meta);
         await safeClick(page, SEND_BUTTON_SELECTOR, { bias: 'button' });
 
-        logger.info('适配器', '等待生成结果中...', meta);
+        logger.info('adapter', 'Waiting to produce results...', meta);
 
-        // 7. 等待 API 响应
+        // 7. waiting API response
         let apiResponse;
         try {
             apiResponse = await apiResponsePromise;
@@ -158,95 +158,95 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
             throw e;
         }
 
-        // 检查 API 响应状态
+        // check API Response Status
         const httpError = normalizeHttpError(apiResponse);
         if (httpError) {
-            logger.error('适配器', `请求生成时返回错误: ${httpError.error}`, meta);
-            return { error: `请求生成时返回错误: ${httpError.error}` };
+            logger.error('adapter', `Return error on request generation: ${httpError.error}`, meta);
+            return { error: `Return error on request generation: ${httpError.error}` };
         }
 
-        // 6. 解析流式响应
+        // 6. Parsing Flow Response
         const content = await apiResponse.text();
-        logger.debug('适配器', `收到响应，长度: ${content.length}`, meta);
+        logger.debug('adapter', `Response received, length: ${content.length}`, meta);
 
-        // 解析 EventStream 格式响应
+        // parse EventStream Format Response
         let fullText = '';
         try {
             const lines = content.split('\n');
 
             for (const line of lines) {
-                // 跳过空行和 [DONE] 标记
+                // Skip empty lines and [DONE] Tags
                 if (!line.trim() || line.includes('[DONE]')) {
                     continue;
                 }
 
-                // 解析 data: 开头的行
+                // parse data: Start Lines
                 if (line.startsWith('data: ')) {
-                    const jsonStr = line.substring(6); // 去掉 "data: " 前缀
+                    const jsonStr = line.substring(6); // Get rid of it. "data: " Prefix
 
                     try {
                         const parsed = JSON.parse(jsonStr);
 
-                        // 提取 choices 中的 content
+                        // Ripping choices Medium content
                         if (parsed.choices && Array.isArray(parsed.choices)) {
                             for (const choice of parsed.choices) {
                                 const content = choice?.delta?.content;
 
-                                // 只提取有内容的文本（跳过空字符串和思考过程）
+                                // Extract text with content only (jumping empty strings and thinking processes))
                                 if (content && content.trim()) {
                                     fullText += content;
                                 }
                             }
                         }
                     } catch (parseErr) {
-                        // 单个 JSON 解析失败不影响整体
-                        logger.debug('适配器', `解析单个数据块失败: ${parseErr.message}`, meta);
+                        // Single JSON Parsing failure does not affect the whole
+                        logger.debug('adapter', `Could not close temporary folder:%s: ${parseErr.message}`, meta);
                     }
                 }
             }
         } catch (e) {
-            logger.error('适配器', '解析响应失败', { ...meta, error: e.message });
-            return { error: `解析响应失败: ${e.message}` };
+            logger.error('adapter', 'Parsing Response Failed', {...meta, error: e.message });
+            return { error: `Parsing Response Failed: ${e.message}` };
         }
 
         if (fullText) {
-            logger.info('适配器', `获取文本成功，长度: ${fullText.length}`, meta);
+            logger.info('adapter', `Obtained text successfully, length: ${fullText.length}`, meta);
             return { text: fullText };
         } else {
-            logger.warn('适配器', '未解析到有效文本内容', { ...meta, preview: content.substring(0, 200) });
-            return { error: '未解析到有效文本内容' };
+            logger.warn('adapter', 'Could not close temporary folder:%s', {...meta, preview: content.substring(0, 200) });
+            return { error: 'Could not close temporary folder:%s' };
         }
 
     } catch (err) {
-        // 顶层错误处理
+        // Top Level Error Processing
         const pageError = normalizePageError(err, meta);
         if (pageError) return pageError;
 
-        logger.error('适配器', '生成任务失败', { ...meta, error: err.message });
-        return { error: `生成任务失败: ${err.message}` };
+        logger.error('adapter', 'task generation failed', {...meta, error: err.message });
+        return { error: `task generation failed: ${err.message}` };
     } finally {
-        // 清理拦截器
+        // Clear the interceptors.
         await page.unroute('**/*').catch(() => { });
     }
 }
 
 /**
- * 适配器 manifest
+ * adapter manifest
  */
 export const manifest = {
     id: 'zenmux_ai_text',
-    displayName: 'Zenmux AI (文本生成)',
-    description: '使用 Zenmux AI 平台生成文本，支持多种大语言模型。需要已登录的 ZenMux 账户。',
+    displayName: 'Zenmux AI (text generation)',
+    description: 'use Zenmux AI Platform generates text to support multiple language models. ZenMux Account.',
 
-    // 无需额外配置
+    // No additional configuration required
     configSchema: [],
 
-    // 入口 URL
+    // entry point URL
     getTargetUrl() {
         return 'https://zenmux.ai/settings/chat';
     },
 
-    // 模型列表（仅支持非会员账户可用的模型）
+    // Model List (models available for non-member accounts only))
     models: [
         { id: 'gemini-3-flash-preview', codeName: 'google/gemini-3-flash-preview-free', imagePolicy: 'optional', type: 'text', providers: ["google-vertex"] },
         { id: 'mimo-v2-flash', codeName: 'xiaomi/mimo-v2-flash', imagePolicy: 'forbidden', type: 'text', providers: ["xiaomi"] },
@@ -287,9 +287,9 @@ export const manifest = {
     ],
 
 
-    // 无需导航处理器
+    // No navigation processor required
     navigationHandlers: [],
 
-    // 核心生成方法
+    // Core method of generation
     generate
 };

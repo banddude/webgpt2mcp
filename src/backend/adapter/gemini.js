@@ -1,5 +1,5 @@
 /**
- * @fileoverview Google Gemini 图片、视频生成适配器
+ * @fileoverview Google Gemini Picture, video generation adapter
  */
 
 import {
@@ -18,17 +18,17 @@ import {
 } from '../utils/index.js';
 import { logger } from '../../utils/logger.js';
 
-// --- 配置常量 ---
+// --- Configure Constant ---
 const TARGET_URL = 'https://gemini.google.com/app?hl=en';
 
 
 /**
- * 执行生图任务
- * @param {object} context - 浏览器上下文 { page, config }
- * @param {string} prompt - 提示词
- * @param {string[]} imgPaths - 图片路径数组
- * @param {string} [modelId] - 模型 ID (此适配器未使用)
- * @param {object} [meta={}] - 日志元数据
+ * I'm on a biograph assignment.
+ * @param {object} context - Browser Context { page, config }
+ * @param {string} prompt - prompt
+ * @param {string[]} imgPaths - Picture path array
+ * @param {string} [modelId] - model ID (This adapter is not used)
+ * @param {object} [meta={}] - log metadata
  * @returns {Promise<{image?: string, error?: string}>}
  */
 async function generate(context, prompt, imgPaths, modelId, meta = {}) {
@@ -38,32 +38,32 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
     const sendBtnLocator = page.getByRole('button', { name: 'Send message' });
 
     try {
-        logger.info('适配器', '开启新会话...', meta);
+        logger.info('adapter', 'Open New Session...', meta);
         await gotoWithCheck(page, TARGET_URL);
 
         const useTempChat = config?.backend?.adapter?.gemini?.temporaryChat || false;
         if (useTempChat) {
             try {
-                logger.debug('适配器', '尝试点击 Temporary chat...', meta);
+                logger.debug('adapter', 'Try Click Temporary chat...', meta);
                 const tempChatBtn = page.getByRole('button', { name: 'Temporary chat' });
                 await safeClick(page, tempChatBtn, { bias: 'button', timeout: 3000 });
             } catch (e) {
-                logger.debug('适配器', '未找到 Temporary chat 按钮或点击失败，忽略', meta);
+                logger.debug('adapter', 'not found Temporary chat button or click failed, ignore', meta);
             }
         }
 
-        // 1. 等待输入框加载
+        // 1. Waiting for input box to load
         await waitForInput(page, inputLocator, { click: false });
         await sleep(300, 500);
 
-        // 2. 上传图片
+        // 2. Upload pictures
         if (imgPaths && imgPaths.length > 0) {
-            logger.info('适配器', `开始上传 ${imgPaths.length} 张图片...`, meta);
-            logger.debug('适配器', '点击加号按钮...', meta);
+            logger.info('adapter', `Start Uploading ${imgPaths.length} images...`, meta);
+            logger.debug('adapter', 'Click on the plus button...', meta);
             const uploadMenuBtn = page.getByRole('button', { name: 'Open upload file menu' });
             await safeClick(page, uploadMenuBtn, { bias: 'button' });
 
-            // 使用公共函数上传文件
+            // Upload files using public functions
             const uploadFilesBtn = page.getByRole('menuitem', { name: /Upload files/ });
             await uploadFilesViaChooser(page, uploadFilesBtn, imgPaths, {
                 uploadValidator: (response) => {
@@ -73,44 +73,44 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
                         url.includes('upload_id=');
                 }
             }, meta);
-            logger.info('适配器', '图片上传完成', meta);
+            logger.info('adapter', 'Image upload complete', meta);
         }
 
-        // 3. 点击 Tools 按钮启用图片/视频生成
-        logger.debug('适配器', '点击 Tools 按钮...', meta);
+        // 3. Click Tools Button Enable Pictures/Video Generation
+        logger.debug('adapter', 'Click Tools button...', meta);
         const toolsBtn = page.getByRole('button', { name: 'Tools' });
         await safeClick(page, toolsBtn, { bias: 'button' });
 
-        // 检测是否是视频模型
+        // Check for video models
         const isVideoModel = modelId && modelId.startsWith('veo-');
 
-        // 5. 点击 Create images / Create videos 按钮
+        // 5. Click Create images / Create videos button
         if (isVideoModel) {
-            logger.debug('适配器', '点击 Create video 按钮...', meta);
+            logger.debug('adapter', 'Click Create video button...', meta);
             const createVideosBtn = page.getByRole('menuitemcheckbox', { name: 'Create video' });
 
-            // 检查按钮是否存在（有些账号可能没有视频生成功能）
+            // Check if the button exists (some accounts may not have video generation))
             const btnCount = await createVideosBtn.count();
             if (btnCount === 0) {
-                logger.error('适配器', '未找到 Create videos 按钮，该账号可能不支持视频生成', meta);
-                return { error: '该账号不支持视频生成功能 (未找到 Create video 按钮)' };
+                logger.error('adapter', 'not found Create videos button, the account may not support video generation', meta);
+                return { error: 'The account does not support video generation (not found Create video button)' };
             }
 
             await safeClick(page, createVideosBtn, { bias: 'button' });
         } else {
-            logger.debug('适配器', '点击 Create image 按钮...', meta);
+            logger.debug('adapter', 'Click Create image button...', meta);
             const createImagesBtn = page.getByRole('menuitemcheckbox', { name: 'Create image' });
             await safeClick(page, createImagesBtn, { bias: 'button' });
         }
 
-        // 4. 输入提示词
-        logger.info('适配器', '输入提示词...', meta);
+        // 4. enter prompt
+        logger.info('adapter', 'enter prompt...', meta);
         await sleep(300, 500);
         await safeClick(page, inputLocator, { bias: 'input' });
         await humanType(page, inputLocator, prompt);
 
-        // 6. 先启动 API 监听
-        logger.debug('适配器', '启动 API 监听...', meta);
+        // 6. Start first. API listen
+        logger.debug('adapter', 'start API listen...', meta);
         const streamApiResponsePromise = waitApiResponse(page, {
             urlMatch: 'assistant.lamda.BardFrontendService/StreamGenerate',
             method: 'POST',
@@ -118,13 +118,13 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
             meta
         });
 
-        // 7. 发送提示词
-        logger.info('适配器', '发送提示词...', meta);
+        // 7. send prompt
+        logger.info('adapter', 'send prompt...', meta);
         await safeClick(page, sendBtnLocator, { bias: 'button' });
 
-        logger.info('适配器', '等待生成结果...', meta);
+        logger.info('adapter', 'Waiting for the results to be generated...', meta);
 
-        // 8. 等待 StreamGenerate API
+        // 8. waiting StreamGenerate API
         let streamApiResponse;
         try {
             streamApiResponse = await streamApiResponsePromise;
@@ -134,17 +134,17 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
             throw e;
         }
 
-        // 检查 HTTP 错误
+        // check HTTP error
         const httpError = normalizeHttpError(streamApiResponse);
         if (httpError) {
-            logger.error('适配器', `API 返回错误: ${httpError.error}`, meta);
-            return { error: `API 返回错误: ${httpError.error}` };
+            logger.error('adapter', `API Return error: ${httpError.error}`, meta);
+            return { error: `API Return error: ${httpError.error}` };
         }
 
-        // 8. 等待图片/视频响应
+        // 8. Waiting for pictures/Video Response
         if (isVideoModel) {
-            // 视频模式：等待视频下载链接
-            logger.info('适配器', '生成请求成功，等待视频...', meta);
+            // Video mode: waiting for video download links
+            logger.info('adapter', 'Generate request successfully, wait for video...', meta);
 
             let videoResponse;
             try {
@@ -161,115 +161,115 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
                 throw e;
             }
 
-            // 获取视频数据
+            // Get Video Data
             const buffer = await videoResponse.body();
             const base64 = buffer.toString('base64');
             const contentType = videoResponse.headers()['content-type'] || 'video/mp4';
             const videoData = `data:${contentType};base64,${base64}`;
 
-            logger.info('适配器', '已获取视频，任务完成', meta);
+            logger.info('adapter', 'Video acquired. Mission completed.', meta);
             return { image: videoData };
 
         } else {
-            // 图片模式：直接从 StreamGenerate 响应体解析图片 URL
-            logger.info('适配器', '生成请求成功，正在解析响应...', meta);
+            // Picture mode: Directly from StreamGenerate Response body parsing pictures URL
+            logger.info('adapter', 'Generating request successfully. Parsing response....', meta);
 
-            // 解析响应体，提取图片 URL
+            // Parsing the response, extracting the picture URL
             const bodyBuffer = await streamApiResponse.body();
             const imageUrls = extractImageUrlsFromResponse(bodyBuffer);
 
             if (imageUrls.length === 0) {
-                // 没有找到图片 URL，尝试提取文本作为错误信息
+                // No pictures found URL, Trying to extract text as error message
                 const errorText = extractAiTextFromResponse(bodyBuffer);
-                const errorMsg = errorText.substring(0, 150) || '生成失败，响应中未包含图片';
-                logger.error('适配器', `未找到图片: ${errorMsg}`, meta);
+                const errorMsg = errorText.substring(0, 150) || 'Failed to generate, response does not contain pictures';
+                logger.error('adapter', `No pictures found: ${errorMsg}`, meta);
                 return { error: errorMsg };
             }
 
-            // 取第一张图片，追加 =d-I 获取全尺寸原图（而非 =s1024-rj 的缩略图）
+            // Take the first picture, add =d-I Retrieving full-scale original maps (not =s1024-rj Thumbnails)
             const imageUrl = imageUrls[0] + '=d-I';
-            logger.info('适配器', `找到 ${imageUrls.length} 张图片，开始下载...`, meta);
+            logger.info('adapter', `Found it. ${imageUrls.length} A picture. Start downloading....`, meta);
 
-            // 提取图片生成的详细描述（thinking）
+            // Extract a detailed description of the image generated (thinking)
             const thinking = extractImageThinking(bodyBuffer);
             if (thinking) {
-                logger.info('适配器', `提取到详细描述，长度: ${thinking.length}`, meta);
+                logger.info('adapter', `Extract to detailed description, length: ${thinking.length}`, meta);
             }
 
-            // 使用封装的下载函数
+            // Use sealed download function
             const imgDlCfg = config?.backend?.pool?.failover || {};
             const result = await useContextDownload(imageUrl, page, {
                 retries: imgDlCfg.imgDlRetry ? (imgDlCfg.imgDlRetryMaxRetries || 2) : 0
             });
             if (result.error) {
-                logger.error('适配器', result.error, meta);
+                logger.error('adapter', result.error, meta);
                 return result;
             }
 
-            logger.info('适配器', '已获取图片，任务完成', meta);
-            // 返回图片和 thinking（如果有）
+            logger.info('adapter', 'Getting pictures. Job accomplished.', meta);
+            // Return pictures and thinking(If there is one...)
             return thinking ? { ...result, reasoning: thinking } : result;
         }
 
     } catch (err) {
-        // 顶层错误处理
+        // Top Level Error Processing
         const pageError = normalizePageError(err, meta);
         if (pageError) return pageError;
 
-        logger.error('适配器', '生成任务失败', { ...meta, error: err.message });
-        return { error: `生成任务失败: ${err.message}` };
+        logger.error('adapter', 'task generation failed', {...meta, error: err.message });
+        return { error: `task generation failed: ${err.message}` };
     } finally { }
 }
 
 /**
- * 适配器 manifest
+ * adapter manifest
  */
 export const manifest = {
     id: 'gemini',
-    displayName: 'Google Gemini (图片、视频生成)',
-    description: '使用 Google Gemini 官网生成图片和视频，支持参考图片上传。需要已登录的 Google 账户，免费账户图片生成有速率限制，视频生成必须为会员账户才可使用。',
+    displayName: 'Google Gemini (Pictures, video generation)',
+    description: 'use Google Gemini The official network generates pictures and videos to support the uploading of reference pictures. Google Account, free account image generation is limited and video generation must be accessible only to members\' accounts.',
 
-    // 配置项模式
+    // Configure Item Mode
     configSchema: [
         {
             key: 'temporaryChat',
-            label: '临时对话',
+            label: 'temporary chat',
             type: 'boolean',
             default: false,
-            note: '开启后将使用临时对话模式'
+            note: 'The temporary chat mode will be used when it is open'
         }
     ],
 
-    // 入口 URL
+    // entry point URL
     getTargetUrl(config, workerConfig) {
         return TARGET_URL;
     },
 
-    // 模型列表
+    // model list
     models: [
         { id: 'gemini-3-pro-image-preview', imagePolicy: 'optional' },
         { id: 'veo-3.1-generate-preview', imagePolicy: 'optional' }
     ],
 
-    // 无需导航处理器
+    // No navigation processor required
     navigationHandlers: [],
 
-    // 核心生图方法
+    // Core biograph methodology
     generate
 };
 
 // ==========================================
-// 解析 gRPC Batchexecute 响应
+// parse gRPC Batchexecute response
 // ==========================================
 
 /**
- * 解析 batchexecute/batch RPC 响应（直接操作 Buffer）
- * @param {Buffer} buf - 响应体 Buffer
+ * parse batchexecute/batch RPC Response (direct operation) Buffer)
+ * @param {Buffer} buf - Response Buffer
  */
 function parseLenFramedResponse(buf) {
     let i = 0;
 
-    // 去掉 )]}' 这种 XSSI 前缀（通常是第一行）
+    // Get rid of it.)]}' This one. XSSI Prefix (usually first line))
     if (buf.length >= 4 && buf[0] === 0x29 && buf[1] === 0x5d && buf[2] === 0x7d) {
         const firstNl = buf.indexOf(0x0a);
         if (firstNl !== -1) i = firstNl + 1;
@@ -341,7 +341,7 @@ function parseLenFramedResponse(buf) {
 }
 
 /**
- * 把 frame 里的 payload 再 parse 一次
+ * Take it. frame Lee. payload Again. parse Once.
  */
 function extractPayloads(frames) {
     const payloads = [];
@@ -364,9 +364,9 @@ function extractPayloads(frames) {
 }
 
 /**
- * 深度遍历，查找 googleusercontent.com/gg-dl 开头的图片 URL
- * @param {any} root - 要遍历的对象
- * @returns {string[]} 图片 URL 数组
+ * Depth through. Find. googleusercontent.com/gg-dl Picture at the beginning URL
+ * @param {any} root - People to go through.
+ * @returns {string[]} image URL array
  */
 function collectImageUrlsDeep(root) {
     const urls = [];
@@ -377,7 +377,7 @@ function collectImageUrlsDeep(root) {
         if (!cur) continue;
 
         if (typeof cur === 'string') {
-            // 匹配 googleusercontent.com/gg-dl 图片 URL
+            // Match googleusercontent.com/gg-dl image URL
             if (cur.includes('googleusercontent.com/gg-dl')) {
                 urls.push(cur);
             }
@@ -392,7 +392,7 @@ function collectImageUrlsDeep(root) {
 }
 
 /**
- * 深度遍历，查找 rc_ 开头的文本内容
+ * Depth through. Find. rc_ Text content at the beginning
  */
 function collectRcTextsDeep(root) {
     const bestByRc = new Map();
@@ -422,9 +422,9 @@ function collectRcTextsDeep(root) {
 }
 
 /**
- * 从响应体 Buffer 中提取图片 URL
- * @param {Buffer} bodyBuffer - 响应体 Buffer
- * @returns {string[]} 图片 URL 数组
+ * From Response Buffer to extract pictures URL
+ * @param {Buffer} bodyBuffer - Response Buffer
+ * @returns {string[]} image URL array
  */
 function extractImageUrlsFromResponse(bodyBuffer) {
     const frames = parseLenFramedResponse(bodyBuffer);
@@ -436,13 +436,13 @@ function extractImageUrlsFromResponse(bodyBuffer) {
         allUrls.push(...urls);
     }
 
-    // 去重
+    // Go heavy.
     return [...new Set(allUrls)];
 }
 
 /**
- * 从响应体 Buffer 中提取 AI 文本（用于错误提示）
- * @param {Buffer} bodyBuffer - 响应体 Buffer
+ * From Response Buffer _Other Organiser AI Text (for error tips))
+ * @param {Buffer} bodyBuffer - Response Buffer
  * @returns {string}
  */
 function extractAiTextFromResponse(bodyBuffer) {
@@ -460,10 +460,10 @@ function extractAiTextFromResponse(bodyBuffer) {
 }
 
 /**
- * 深度遍历，查找长文本描述（图片生成的 thinking/详细描述）
- * 排除 URL、base64、分类器名称等非描述性长字符串
- * @param {any} root - 要遍历的对象
- * @returns {string} 最长的描述文本，未找到则返回空字符串
+ * Depth through long text descriptions (photogram generated) thinking/Details)
+ * Exclude URL, base64, Non-Descriptive Long Strings such as Catalogue Name
+ * @param {any} root - People to go through.
+ * @returns {string} Maximum description text, return empty string if not found
  */
 function findLongDescriptionDeep(root) {
     const candidates = [];
@@ -494,9 +494,9 @@ function findLongDescriptionDeep(root) {
 }
 
 /**
- * 从响应体 Buffer 中提取图片生成的详细描述（thinking）
- * @param {Buffer} bodyBuffer - 响应体 Buffer
- * @returns {string} 详细描述文本，未找到则返回空字符串
+ * From Response Buffer in which to extract a detailed description of the image generated (thinking)
+ * @param {Buffer} bodyBuffer - Response Buffer
+ * @returns {string} Detailed description text, return empty string if not found
  */
 function extractImageThinking(bodyBuffer) {
     const frames = parseLenFramedResponse(bodyBuffer);

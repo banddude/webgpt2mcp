@@ -4,7 +4,7 @@ import { useSettingsStore } from './settings';
 
 export const useSystemStore = defineStore('system', {
     state: () => ({
-        // 系统状态
+        // system status
         status: '',
         version: '1.0.0',
         systemVersion: '',
@@ -16,13 +16,13 @@ export const useSystemStore = defineStore('system', {
             free: 0
         },
 
-        // 安全模式状态
+        // Security Mode Status
         safeMode: {
             enabled: false,
             reason: null
         },
 
-        // 仪表盘统计信息
+        // dashboard statistical information
         stats: {
             totalRequests: 0,
             successRate: 0,
@@ -35,14 +35,14 @@ export const useSystemStore = defineStore('system', {
     }),
 
     actions: {
-        // 获取系统状态
+        // Get System Status
         async fetchStatus() {
             const settingsStore = useSettingsStore();
             try {
                 const response = await fetch('/admin/status', {
                     headers: settingsStore.getHeaders()
                 });
-                // 如果返回401，状态更新将失败，由App.vue的身份验证检查处理
+                // If Back 401, Status update will fail, by App.vue Authentication check processing
                 if (response.ok) {
                     const data = await response.json();
                     this.$patch(data);
@@ -52,7 +52,7 @@ export const useSystemStore = defineStore('system', {
             }
         },
 
-        // 获取仪表盘统计信息
+        // Fetch dashboard statistics
         async fetchStats() {
             const settingsStore = useSettingsStore();
             try {
@@ -68,7 +68,7 @@ export const useSystemStore = defineStore('system', {
             }
         },
 
-        // 重启服务
+        // restart service
         async restartService(options = {}) {
             const settingsStore = useSettingsStore();
             const { loginMode, workerName } = options;
@@ -83,19 +83,19 @@ export const useSystemStore = defineStore('system', {
                 });
                 const data = await response.json();
                 if (data.success) {
-                    message.success(data.message || '服务重启中...');
+                    message.success(data.message || 'Service restarting...');
                     return true;
                 } else {
-                    message.error('重启失败');
+                    message.error('Restart Failed');
                     return false;
                 }
             } catch (error) {
-                message.error('重启请求失败');
+                message.error('Failed to restart request');
                 return false;
             }
         },
 
-        // 停止服务
+        // stop service
         async stopService() {
             const settingsStore = useSettingsStore();
             try {
@@ -105,14 +105,14 @@ export const useSystemStore = defineStore('system', {
                 });
                 const data = await response.json();
                 if (data.success) {
-                    message.success(data.message || '服务停止中...');
+                    message.success(data.message || 'Service stopped...');
                     return true;
                 } else {
-                    message.error('停止失败');
+                    message.error('Stop Failure');
                     return false;
                 }
             } catch (error) {
-                message.error('停止请求失败');
+                message.error('Stop Request Failed');
                 return false;
             }
         }

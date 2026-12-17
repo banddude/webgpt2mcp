@@ -1,11 +1,11 @@
 /**
- * @fileoverview 浏览器测试适配器
- * 提供多种浏览器测试功能，包括 Cloudflare Turnstile 验证、指纹检测等
+ * @fileoverview Browser Test Adapter
+ * Provide multiple browser testing features, including Cloudflare Turnstile Validation, fingerprinting, etc.
  * 
- * 模型类型:
- * - cloudflare-turnstile: 点击验证后截屏
- * - 其他 image 类型: 加载页面后截屏
- * - text 类型: 返回页面文本内容
+ * Model Type:
+ * - cloudflare-turnstile: Click to check the screen
+ * - other image type: After Loading Pages
+ * - text type: Return page text content
  */
 
 import { sleep } from '../engine/utils.js';
@@ -17,19 +17,19 @@ import { clickTurnstile } from '../utils/CloudflareBypass.js';
 import { logger } from '../../utils/logger.js';
 
 /**
- * 执行 Turnstile 验证并截屏
+ * Implementation Turnstile Verify and Screen
  */
 async function handleTurnstile(page, meta) {
     const TARGET_URL = 'https://nopecha.com/captcha/turnstile';
     const HOST_SELECTOR = '#example-container5';
 
-    logger.info('适配器', '开启 Turnstile 测试...', meta);
+    logger.info('adapter', 'Enable Turnstile Test...', meta);
     await gotoWithCheck(page, TARGET_URL);
 
-    // 等待页面加载
+    // Waiting for Page Loading
     await sleep(3000, 4000);
 
-    // 使用通用 Cloudflare 验证码点击器
+    // Use generic Cloudflare Authentication Code Clicker
     const result = await clickTurnstile(page, HOST_SELECTOR, {
         timeout: 10000,
         waitAfterClick: 3000,
@@ -40,8 +40,8 @@ async function handleTurnstile(page, meta) {
         return { error: result.error };
     }
 
-    // 截屏并返回
-    logger.info('适配器', '正在截屏...', meta);
+    // Block and return
+    logger.info('adapter', 'Intercepting...', meta);
     const screenshot = await page.screenshot({ type: 'png', fullPage: true });
     const base64 = screenshot.toString('base64');
 
@@ -49,17 +49,17 @@ async function handleTurnstile(page, meta) {
 }
 
 /**
- * 处理普通 image 类型：加载页面后截屏
+ * Handle Normal image Type: Loading page behind screen
  */
 async function handleImagePage(page, url, meta) {
-    logger.info('适配器', `正在加载页面: ${url}`, meta);
+    logger.info('adapter', `Loading Pages: ${url}`, meta);
     await gotoWithCheck(page, url);
 
-    // 等待页面加载完成
+    // Waiting for page loading to complete
     await sleep(3000, 5000);
 
-    // 截屏并返回
-    logger.info('适配器', '正在截屏...', meta);
+    // Block and return
+    logger.info('adapter', 'Intercepting...', meta);
     const screenshot = await page.screenshot({ type: 'png', fullPage: true });
     const base64 = screenshot.toString('base64');
 
@@ -67,19 +67,19 @@ async function handleImagePage(page, url, meta) {
 }
 
 /**
- * 处理 ping0.cc：检测并处理 Cloudflare 验证后截屏
+ * Processing ping0.cc: Test and process Cloudflare Validation screenshot
  */
 async function handlePing0(page, url, meta) {
-    logger.info('适配器', `正在加载页面: ${url}`, meta);
+    logger.info('adapter', `Loading Pages: ${url}`, meta);
     await gotoWithCheck(page, url);
 
-    // 等待页面加载
+    // Waiting for Page Loading
     await sleep(2000, 3000);
 
-    // 检测是否有 Cloudflare 验证码
+    // Check if there's any. Cloudflare Authentication Code
     const cfElement = await page.$('#captcha-element');
     if (cfElement) {
-        logger.info('适配器', '检测到 Cloudflare 验证码，正在处理...', meta);
+        logger.info('adapter', 'Detected Cloudflare Authentication code, processing....', meta);
 
         const result = await clickTurnstile(page, '#captcha-element', {
             timeout: 10000,
@@ -88,16 +88,16 @@ async function handlePing0(page, url, meta) {
         });
 
         if (!result.success) {
-            logger.warn('适配器', `Cloudflare 验证失败: ${result.error}`, meta);
-            // 继续截屏，可能验证页面也有价值
+            logger.warn('adapter', `Cloudflare Authentication Failed: ${result.error}`, meta);
+            // Continue the screen. It may be valuable to verify the page.
         }
 
-        // 等待页面跳转或刷新
+        // Waiting for page to jump or refresh
         await sleep(3000, 5000);
     }
 
-    // 截屏并返回
-    logger.info('适配器', '正在截屏...', meta);
+    // Block and return
+    logger.info('adapter', 'Intercepting...', meta);
     const screenshot = await page.screenshot({ type: 'png', fullPage: true });
     const base64 = screenshot.toString('base64');
 
@@ -105,45 +105,45 @@ async function handlePing0(page, url, meta) {
 }
 
 /**
- * 处理 text 类型：返回页面文本内容
+ * Processing text Type: Return page text contents
  */
 async function handleTextPage(page, url, meta) {
-    logger.info('适配器', `正在加载页面: ${url}`, meta);
+    logger.info('adapter', `Loading Pages: ${url}`, meta);
     await gotoWithCheck(page, url);
 
-    // 等待页面加载完成
+    // Waiting for page loading to complete
     await sleep(1000, 2000);
 
-    // 获取页面文本内容
+    // Get page text content
     const textContent = await page.evaluate(() => document.body.innerText);
-    logger.info('适配器', `获取文本内容，长度: ${textContent.length}`, meta);
+    logger.info('adapter', `Get text content, length: ${textContent.length}`, meta);
 
     return { text: textContent.trim() };
 }
 
 /**
- * 主生成函数
+ * Main Generating Function
  */
 async function generate(context, prompt, imgPaths, modelId, meta = {}) {
     const { page } = context;
 
     try {
-        // 查找模型配置
+        // Find Model Configuration
         const modelConfig = manifest.models.find(m => m.id === modelId);
         if (!modelConfig) {
-            return { error: `未找到模型配置: ${modelId}` };
+            return { error: `Model configuration not found: ${modelId}` };
         }
 
         const { url, type } = modelConfig;
 
-        // 根据模型 ID 和类型分发处理
+        // Based on the model ID and type of distribution processing
         switch (modelId) {
             case 'cloudflare-turnstile':
                 return await handleTurnstile(page, meta);
             case 'ping0':
                 return await handlePing0(page, url, meta);
             default:
-                // 根据类型分发
+                // Distribution by type
                 return type === 'text'
                     ? await handleTextPage(page, url, meta)
                     : await handleImagePage(page, url, meta);
@@ -153,18 +153,18 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
         const pageError = normalizePageError(err, meta);
         if (pageError) return pageError;
 
-        logger.error('适配器', '任务失败', { ...meta, error: err.message });
-        return { error: `任务失败: ${err.message}` };
+        logger.error('adapter', 'Mission Failed', {...meta, error: err.message });
+        return { error: `Mission Failed: ${err.message}` };
     } finally { }
 }
 
 /**
- * 适配器 manifest
+ * adapter manifest
  */
 export const manifest = {
     id: 'test',
-    displayName: '浏览器检测，仅供调试使用',
-    description: '包含 Cloudflare Turnstile 验证测试、浏览器指纹检测、IP 纯净度查询等功能，仅供调试使用。',
+    displayName: 'Browser Test, debugging only',
+    description: 'Organisation Cloudflare Turnstile Validation tests, browser fingerprint tests,IP Purity query, etc., for debugging only.',
 
     getTargetUrl(config, workerConfig) {
         return 'https://abrahamjuliot.github.io/creepjs/';

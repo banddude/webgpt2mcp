@@ -1,6 +1,6 @@
 /**
- * @fileoverview Admin API 路由模块
- * @description 提供管理接口，包括系统状态、配置管理、适配器元数据等
+ * @fileoverview Admin API Route module
+ * @description Provision of management interfaces, including system state, configuration management, adapter metadata, etc.
  */
 
 import { sendJson, sendApiError } from '../../respond.js';
@@ -56,7 +56,7 @@ import { deleteChatGptConversation } from '../../../backend/adapter/chatgpt_text
 import { getBackend } from '../../../backend/index.js';
 
 /**
- * 读取请求体
+ * Read request body
  * @param {import('http').IncomingMessage} req
  * @returns {Promise<object>}
  */
@@ -113,7 +113,7 @@ async function deleteCloudConversations(records, queueManager) {
                 conversationUrl: target.conversationUrl,
                 recordIds: target.recordIds,
                 success: false,
-                error: 'ChatGPT 浏览器页面不可用'
+                error: 'ChatGPT Browser page unavailable'
             });
         }
         return summary;
@@ -142,26 +142,26 @@ async function deleteCloudConversations(records, queueManager) {
 }
 
 /**
- * 创建 Admin 路由处理器
- * @param {object} context - 路由上下文
- * @param {object} context.config - 完整配置对象
- * @param {object} context.queueManager - 队列管理器
- * @param {string} context.tempDir - 临时目录
- * @returns {Function} Admin 路由处理函数
+ * Create Admin Route processor
+ * @param {object} context - Route Context
+ * @param {object} context.config - full configuration object
+ * @param {object} context.queueManager - Queue Manager
+ * @param {string} context.tempDir - temporary directory
+ * @returns {Function} Admin route handler
  */
 export function createAdminRouter(context) {
     const { config, queueManager, tempDir, getSafeMode } = context;
 
-    // ==================== Skill 系统 ====================
+    // ==================== Skill system ====================
 
     const SKILLS_DIR = path.join(process.cwd(), 'skills');
 
-    // Skill 任务状态追踪
+    // Skill Task status tracking
     const skillTasks = new Map();
 
     /**
-     * 加载 skill 定义
-     * @param {string} name - skill 名称（不含扩展名）
+     * load skill Definitions
+     * @param {string} name - skill Name (excluding extensions))
      * @returns {object|null}
      */
     async function loadSkill(name) {
@@ -175,7 +175,7 @@ export function createAdminRouter(context) {
     }
 
     /**
-     * 列出所有可用 skills
+     * list all available skills
      */
     async function listSkills() {
         try {
@@ -203,18 +203,18 @@ export function createAdminRouter(context) {
     }
 
     /**
-     * Admin 路由处理函数
+     * Admin route handler
      * @param {import('http').IncomingMessage} req
      * @param {import('http').ServerResponse} res
-     * @param {string} pathname - 去除 /admin 前缀后的路径
+     * @param {string} pathname - Remove /admin Path after prefix
      */
     return async function handleAdminRequest(req, res, pathname) {
         const method = req.method;
 
         try {
-            // ==================== 系统管理 ====================
+            // ==================== System management ====================
 
-            // GET /admin/status - 系统状态
+            // GET /admin/status - system status
             if (method === 'GET' && pathname === '/status') {
                 const status = getSystemStatus();
                 const safeMode = getSafeMode?.() || { enabled: false, reason: null };
@@ -222,36 +222,36 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // POST /admin/restart - 重启服务
+            // POST /admin/restart - restart service
             if (method === 'POST' && pathname === '/restart') {
-                // 解析请求体获取重启参数
+                // Parsing request body to get restart parameters
                 let loginMode = null;
                 let workerName = null;
                 try {
                     const body = await readBody(req);
                     loginMode = body.loginMode || null;
                     workerName = body.workerName || null;
-                } catch { /* 无请求体时使用默认值 */ }
+                } catch { /* Use default value when no request body */ }
 
                 const modeDesc = loginMode
-                    ? (workerName ? `登录模式 (${workerName})` : '登录模式')
-                    : '普通模式';
-                sendJson(res, 200, { success: true, message: `服务正在以${modeDesc}重启...` });
-                logger.info('管理器', `收到重启请求: ${modeDesc}`);
+? (workerName? `login mode (${workerName})`: 'login mode')
+: 'Normal Mode';
+                sendJson(res, 200, { success: true, message: `Service under way${modeDesc}restart...` });
+                logger.info('manager', `Request received for restart: ${modeDesc}`);
 
                 setTimeout(async () => {
-                    // 构建启动参数（仅登录模式相关）
+                    // Build start-up parameters (entry mode only))
                     const extraArgs = [];
                     if (loginMode) {
                         extraArgs.push(workerName ? `-login=${workerName}` : '-login');
                     }
 
                     if (isUnderSupervisor()) {
-                        // Supervisor 模式：通过 IPC 发送带参数的重启信号
+                        // Supervisor Mode: Adoption IPC Send a restart signal with parameters
                         const sent = await sendRestartSignal(extraArgs);
                         if (!sent) {
-                            logger.warn('管理器', 'IPC 重启信号发送失败，尝试自重启');
-                            // 降级到自重启
+                            logger.warn('manager', 'IPC Restarting signal transmission failed, trying to restart itself');
+                            // Down to Restart
                             const { spawn } = await import('child_process');
                             const newArgs = process.argv.slice(1).filter(arg => !arg.startsWith('-login'));
                             newArgs.push(...extraArgs);
@@ -265,7 +265,7 @@ export function createAdminRouter(context) {
                             setTimeout(() => process.exit(0), 500);
                         }
                     } else {
-                        // 独立模式：使用子进程自重启
+                        // Independent mode: use sub-processes to restart themselves
                         const { spawn } = await import('child_process');
                         const newArgs = process.argv.slice(1).filter(arg => !arg.startsWith('-login'));
                         newArgs.push(...extraArgs);
@@ -282,22 +282,22 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // POST /admin/stop - 停止服务
+            // POST /admin/stop - stop service
             if (method === 'POST' && pathname === '/stop') {
-                sendJson(res, 200, { success: true, message: '服务正在停止...' });
-                logger.info('管理器', '收到停止请求，将在 1 秒后退出');
+                sendJson(res, 200, { success: true, message: 'Service is stopping....' });
+                logger.info('manager', 'Request for cessation received, will be 1 Exit in seconds');
 
                 setTimeout(() => process.exit(0), 1000);
                 return;
             }
 
-            // GET /admin/vnc/status - VNC 状态
+            // GET /admin/vnc/status - VNC status
             if (method === 'GET' && pathname === '/vnc/status') {
                 const vncInfo = await getVncInfo();
                 if (vncInfo) {
                     sendJson(res, 200, vncInfo);
                 } else {
-                    // 非 Supervisor 模式或无法获取信息
+                    // Not Supervisor Mode or cannot get information
                     sendJson(res, 200, {
                         enabled: false,
                         port: 0,
@@ -308,16 +308,16 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // ==================== 缓存与数据管理 ====================
+            // ==================== Cache and data management ====================
 
-            // POST /admin/cache/clear - 清理缓存
+            // POST /admin/cache/clear - clear cache
             if (method === 'POST' && pathname === '/cache/clear') {
                 const result = clearTempFiles(tempDir);
                 sendJson(res, 200, { success: true, cleaned: result.cleaned });
                 return;
             }
 
-            // GET /admin/logs - 读取系统日志
+            // GET /admin/logs - Read System Log
             if (method === 'GET' && pathname === '/logs') {
                 const url = new URL(req.url, `http://${req.headers.host}`);
                 const lines = parseInt(url.searchParams.get('lines') || '200', 10);
@@ -326,19 +326,19 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // DELETE /admin/logs - 清除系统日志
+            // DELETE /admin/logs - Clear System Log
             if (method === 'DELETE' && pathname === '/logs') {
                 const success = logger.clearLogs();
                 if (success) {
-                    logger.info('管理器', '系统日志已清除');
-                    sendJson(res, 200, { success: true, message: '日志已清除' });
+                    logger.info('manager', 'System log cleared');
+                    sendJson(res, 200, { success: true, message: 'Logs cleared' });
                 } else {
-                    sendJson(res, 500, { success: false, message: '日志清除失败' });
+                    sendJson(res, 500, { success: false, message: 'Log Clearing Failed' });
                 }
                 return;
             }
 
-            // GET /admin/data-folders - 列出数据文件夹
+            // GET /admin/data-folders - List Data Folders
             if (method === 'GET' && pathname === '/data-folders') {
                 const workers = config.backend?.pool?.workers || [];
                 const folders = getDataFolders(workers);
@@ -346,11 +346,11 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // POST /admin/data-folders/delete - 删除数据文件夹
+            // POST /admin/data-folders/delete - Delete Data Folder
             if (method === 'POST' && pathname === '/data-folders/delete') {
                 const body = await readBody(req);
                 if (!body.folders || !Array.isArray(body.folders)) {
-                    sendApiError(res, { code: ERROR_CODES.INVALID_REQUEST_BODY, message: '缺少 folders 数组' });
+                    sendApiError(res, { code: ERROR_CODES.INVALID_REQUEST_BODY, message: 'missing folders array' });
                     return;
                 }
                 const workers = config.backend?.pool?.workers || [];
@@ -364,7 +364,7 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // ==================== 配置管理 ====================
+            // ==================== Configuration Management ====================
 
             // GET/POST /admin/config/server
             if (pathname === '/config/server') {
@@ -379,22 +379,22 @@ export function createAdminRouter(context) {
                 } else if (method === 'POST') {
                     const body = await readBody(req);
 
-                    // 校验配置
+                    // Validate configuration
                     const validation = validateServerConfig(body);
                     if (!validation.valid) {
                         sendApiError(res, {
                             code: ERROR_CODES.INVALID_REQUEST_BODY,
-                            message: `配置校验失败: ${validation.errors.join('; ')}`
+                            message: `Configuration validation failed: ${validation.errors.join('; ')}`
                         });
                         return;
                     }
 
-                    // 分别保存 server 和 queue 配置
+                    // Save Separate server and queue configuration
                     saveServerConfig(body);
                     if (body.queueBuffer !== undefined || body.imageLimit !== undefined) {
                         saveQueueConfig(body);
                     }
-                    sendJson(res, 200, { success: true, message: '配置已保存，请重启服务生效' });
+                    sendJson(res, 200, { success: true, message: 'Configuration saved; restart the service for changes to take effect' });
                 } else {
                     res.writeHead(405);
                     res.end();
@@ -409,18 +409,18 @@ export function createAdminRouter(context) {
                 } else if (method === 'POST') {
                     const body = await readBody(req);
 
-                    // 校验配置
+                    // Validate configuration
                     const validation = validateBrowserConfig(body);
                     if (!validation.valid) {
                         sendApiError(res, {
                             code: ERROR_CODES.INVALID_REQUEST_BODY,
-                            message: `配置校验失败: ${validation.errors.join('; ')}`
+                            message: `Configuration validation failed: ${validation.errors.join('; ')}`
                         });
                         return;
                     }
 
                     saveBrowserConfig(body);
-                    sendJson(res, 200, { success: true, message: '配置已保存，请重启服务生效' });
+                    sendJson(res, 200, { success: true, message: 'Configuration saved; restart the service for changes to take effect' });
                 } else {
                     res.writeHead(405);
                     res.end();
@@ -428,25 +428,25 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // GET/POST /admin/config/instances (对应原设计的 workers)
+            // GET/POST /admin/config/instances (Correspond to original design workers)
             if (pathname === '/config/instances' || pathname === '/config/workers') {
                 if (method === 'GET') {
                     sendJson(res, 200, getInstancesConfig());
                 } else if (method === 'POST') {
                     const body = await readBody(req);
 
-                    // 校验配置（包括 Instance/Worker 名称唯一性）
+                    // Verify Configuration (includes) Instance/Worker Name Unique)
                     const validation = validateInstancesConfig(body);
                     if (!validation.valid) {
                         sendApiError(res, {
                             code: ERROR_CODES.INVALID_REQUEST_BODY,
-                            message: `配置校验失败: ${validation.errors.join('; ')}`
+                            message: `Configuration validation failed: ${validation.errors.join('; ')}`
                         });
                         return;
                     }
 
                     saveInstancesConfig(body);
-                    sendJson(res, 200, { success: true, message: '配置已保存，请重启服务生效' });
+                    sendJson(res, 200, { success: true, message: 'Configuration saved; restart the service for changes to take effect' });
                 } else {
                     res.writeHead(405);
                     res.end();
@@ -461,18 +461,18 @@ export function createAdminRouter(context) {
                 } else if (method === 'POST') {
                     const body = await readBody(req);
 
-                    // 校验配置
+                    // Validate configuration
                     const validation = validateAdaptersConfig(body);
                     if (!validation.valid) {
                         sendApiError(res, {
                             code: ERROR_CODES.INVALID_REQUEST_BODY,
-                            message: `配置校验失败: ${validation.errors.join('; ')}`
+                            message: `Configuration validation failed: ${validation.errors.join('; ')}`
                         });
                         return;
                     }
 
                     saveAdaptersConfig(body);
-                    sendJson(res, 200, { success: true, message: '配置已保存，请重启服务生效' });
+                    sendJson(res, 200, { success: true, message: 'Configuration saved; restart the service for changes to take effect' });
                 } else {
                     res.writeHead(405);
                     res.end();
@@ -480,25 +480,25 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // GET/POST /admin/config/pool - 负载均衡和故障转移配置
+            // GET/POST /admin/config/pool - Load Balance and Fault Transfer Configuration
             if (pathname === '/config/pool') {
                 if (method === 'GET') {
                     sendJson(res, 200, getPoolConfig());
                 } else if (method === 'POST') {
                     const body = await readBody(req);
 
-                    // 校验配置
+                    // Validate configuration
                     const validation = validatePoolConfig(body);
                     if (!validation.valid) {
                         sendApiError(res, {
                             code: ERROR_CODES.INVALID_REQUEST_BODY,
-                            message: `配置校验失败: ${validation.errors.join('; ')}`
+                            message: `Configuration validation failed: ${validation.errors.join('; ')}`
                         });
                         return;
                     }
 
                     savePoolConfig(body);
-                    sendJson(res, 200, { success: true, message: '配置已保存，请重启服务生效' });
+                    sendJson(res, 200, { success: true, message: 'Configuration saved; restart the service for changes to take effect' });
                 } else {
                     res.writeHead(405);
                     res.end();
@@ -506,9 +506,9 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // ==================== 元数据 ====================
+            // ==================== metadata ====================
 
-            // GET /admin/adapters - 获取适配器列表（含 configSchema）
+            // GET /admin/adapters - Retrieving list of adapters configSchema)
             if (method === 'GET' && pathname === '/adapters') {
                 const adapters = [];
                 const adapterIds = registry.getAdapterIds();
@@ -534,9 +534,9 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // ==================== 统计与监控 ====================
+            // ==================== Statistics and monitoring ====================
 
-            // GET /admin/stats - 基本统计（包含今日成功/失败）
+            // GET /admin/stats - Basic statistics (includes success today)/failed)
             if (method === 'GET' && pathname === '/stats') {
                 const instances = config.backend?.pool?.instances || [];
                 const workers = config.backend?.pool?.workers || [];
@@ -551,14 +551,14 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // GET /admin/stats/range - 查询日期范围统计
+            // GET /admin/stats/range - Query Date Range Statistics
             if (method === 'GET' && pathname === '/stats/range') {
                 const url = new URL(req.url, `http://${req.headers.host}`);
                 const start = url.searchParams.get('start');
                 const end = url.searchParams.get('end');
 
                 if (!start || !end) {
-                    sendApiError(res, { code: ERROR_CODES.INVALID_REQUEST_BODY, message: '缺少 start 或 end 参数' });
+                    sendApiError(res, { code: ERROR_CODES.INVALID_REQUEST_BODY, message: 'missing start or end parameters' });
                     return;
                 }
 
@@ -567,14 +567,14 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // DELETE /admin/stats/range - 删除日期范围统计
+            // DELETE /admin/stats/range - Delete date range statistics
             if (method === 'DELETE' && pathname === '/stats/range') {
                 const url = new URL(req.url, `http://${req.headers.host}`);
                 const start = url.searchParams.get('start');
                 const end = url.searchParams.get('end');
 
                 if (!start || !end) {
-                    sendApiError(res, { code: ERROR_CODES.INVALID_REQUEST_BODY, message: '缺少 start 或 end 参数' });
+                    sendApiError(res, { code: ERROR_CODES.INVALID_REQUEST_BODY, message: 'missing start or end parameters' });
                     return;
                 }
 
@@ -583,7 +583,7 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // GET /admin/queue - 任务队列状态
+            // GET /admin/queue - Task Queue Status
             if (method === 'GET' && pathname === '/queue') {
                 const queueStatus = queueManager.getStatus();
                 const detailedStatus = queueManager.getDetailedStatus();
@@ -685,9 +685,9 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // ==================== 请求历史 ====================
+            // ==================== Request History ====================
 
-            // GET /admin/chatgpt/conversations - 列出最近的 ChatGPT 会话
+            // GET /admin/chatgpt/conversations - List Recent ChatGPT session
             if (method === 'GET' && pathname === '/chatgpt/conversations') {
                 const url = new URL(req.url, `http://${req.headers.host}`);
                 const offset = parseInt(url.searchParams.get('offset') || '0', 10);
@@ -699,7 +699,7 @@ export function createAdminRouter(context) {
                 if (!poolContext) poolContext = await queueManager?.initializePool?.();
                 const page = poolContext?.poolManager?.getFirstPage?.() || poolContext?.getFirstPage?.();
                 if (!page) {
-                    sendApiError(res, { code: ERROR_CODES.INTERNAL_ERROR, message: 'ChatGPT 浏览器页面不可用' });
+                    sendApiError(res, { code: ERROR_CODES.INTERNAL_ERROR, message: 'ChatGPT Browser page unavailable' });
                     return;
                 }
 
@@ -775,7 +775,7 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // GET /admin/chatgpt/conversation/:id - 获取指定会话的完整历史
+            // GET /admin/chatgpt/conversation/:id - Get a full history of the given session
             const convDetailMatch = pathname.match(/^\/chatgpt\/conversation\/([0-9a-f-]+)$/);
             if (method === 'GET' && convDetailMatch) {
                 const convId = convDetailMatch[1];
@@ -784,7 +784,7 @@ export function createAdminRouter(context) {
                 if (!poolContext) poolContext = await queueManager?.initializePool?.();
                 const page = poolContext?.poolManager?.getFirstPage?.() || poolContext?.getFirstPage?.();
                 if (!page) {
-                    sendApiError(res, { code: ERROR_CODES.INTERNAL_ERROR, message: 'ChatGPT 浏览器页面不可用' });
+                    sendApiError(res, { code: ERROR_CODES.INTERNAL_ERROR, message: 'ChatGPT Browser page unavailable' });
                     return;
                 }
 
@@ -842,7 +842,7 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // DELETE /admin/chatgpt/conversation - 仅删除 ChatGPT 云端会话
+            // DELETE /admin/chatgpt/conversation - Delete only ChatGPT cloud session
             if (method === 'DELETE' && pathname === '/chatgpt/conversation') {
                 const body = await readBody(req);
                 const urls = Array.isArray(body.conversation_urls)
@@ -854,7 +854,7 @@ export function createAdminRouter(context) {
                 if (urls.length === 0) {
                     sendApiError(res, {
                         code: ERROR_CODES.INVALID_REQUEST_BODY,
-                        message: '缺少 conversation_url 或 conversation_urls'
+                        message: 'missing conversation_url or conversation_urls'
                     });
                     return;
                 }
@@ -870,7 +870,7 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // GET /admin/history - 历史记录列表
+            // GET /admin/history - History List
             if (method === 'GET' && pathname === '/history') {
                 const url = new URL(req.url, `http://${req.headers.host}`);
                 const page = parseInt(url.searchParams.get('page') || '1', 10);
@@ -888,7 +888,7 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // GET /admin/history/stats - 历史统计摘要
+            // GET /admin/history/stats - Historical statistical abstract
             if (method === 'GET' && pathname === '/history/stats') {
                 const url = new URL(req.url, `http://${req.headers.host}`);
                 const filters = {
@@ -901,18 +901,18 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // GET /admin/history/models - 获取历史中使用过的模型列表
+            // GET /admin/history/models - Get a list of models used in history
             if (method === 'GET' && pathname === '/history/models') {
                 const models = getHistoryModelList();
                 sendJson(res, 200, models);
                 return;
             }
 
-            // GET /admin/history/media/:filepath - 静态媒体文件服务
+            // GET /admin/history/media/:filepath - Static media documentation services
             if (method === 'GET' && pathname.startsWith('/history/media/')) {
                 const filepath = pathname.replace('/history/media/', '');
                 if (!filepath || filepath.includes('..')) {
-                    sendApiError(res, { code: ERROR_CODES.INVALID_REQUEST_BODY, message: '无效的文件名' });
+                    sendApiError(res, { code: ERROR_CODES.INVALID_REQUEST_BODY, message: 'Invalid filename' });
                     return;
                 }
 
@@ -936,12 +936,12 @@ export function createAdminRouter(context) {
                     });
                     res.end(data);
                 } catch (e) {
-                    sendApiError(res, { code: ERROR_CODES.NOT_FOUND, message: '文件不存在', status: 404 });
+                    sendApiError(res, { code: ERROR_CODES.NOT_FOUND, message: 'File does not exist', status: 404 });
                 }
                 return;
             }
 
-            // GET /admin/history/:id - 单条记录详情
+            // GET /admin/history/:id - Single Record Details
             const historyDetailMatch = pathname.match(/^\/history\/([^/]+)$/);
             if (method === 'GET' && historyDetailMatch && !pathname.includes('/retry-media')) {
                 const id = historyDetailMatch[1];
@@ -949,19 +949,19 @@ export function createAdminRouter(context) {
                 if (record) {
                     sendJson(res, 200, record);
                 } else {
-                    sendApiError(res, { code: ERROR_CODES.NOT_FOUND, message: '记录不存在', status: 404 });
+                    sendApiError(res, { code: ERROR_CODES.NOT_FOUND, message: 'record not found', status: 404 });
                 }
                 return;
             }
 
-            // POST /admin/history/:id/retry-media - 重试下载媒体
+            // POST /admin/history/:id/retry-media - Try downloading media again
             const retryMediaMatch = pathname.match(/^\/history\/([^/]+)\/retry-media$/);
             if (method === 'POST' && retryMediaMatch) {
                 const id = retryMediaMatch[1];
                 const body = await readBody(req);
                 const mediaIndex = body.mediaIndex ?? 0;
 
-                // 使用 Pool 的浏览器下载（如果可用）
+                // use Pool Browser downloads (if available))
                 let downloadFn = null;
                 try {
                     const poolContext = queueManager?.getPoolContext?.();
@@ -972,7 +972,7 @@ export function createAdminRouter(context) {
                             retries: imgDlCfg.imgDlRetry ? (imgDlCfg.imgDlRetryMaxRetries || 3) : 1
                         });
                     }
-                } catch { /* Pool 未初始化，使用后备方案 */ }
+                } catch { /* Pool Uninitiated, use backup scheme */ }
 
                 const result = await retryMediaDownload(id, mediaIndex, downloadFn);
                 if (result.success) {
@@ -983,14 +983,14 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // DELETE /admin/history - 批量删除记录
+            // DELETE /admin/history - Batch Delete Record
             if (method === 'DELETE' && pathname === '/history') {
                 const url = new URL(req.url, `http://${req.headers.host}`);
                 const startDate = url.searchParams.get('startDate');
                 const endDate = url.searchParams.get('endDate');
                 const queryDeleteCloud = url.searchParams.get('deleteCloud') === 'true';
 
-                // 支持按日期范围删除
+                // Delete by Date Range supported
                 if (startDate && endDate) {
                     if (queryDeleteCloud) {
                         const targets = getDeleteTargetsByDateRange(startDate, endDate);
@@ -1010,7 +1010,7 @@ export function createAdminRouter(context) {
                     return;
                 }
 
-                // 支持按 ID 列表删除
+                // Support to press ID List Delete
                 const body = await readBody(req);
                 if (body.ids && Array.isArray(body.ids)) {
                     if (body.deleteCloud === true) {
@@ -1031,20 +1031,20 @@ export function createAdminRouter(context) {
                     return;
                 }
 
-                sendApiError(res, { code: ERROR_CODES.INVALID_REQUEST_BODY, message: '缺少 ids 数组或日期范围参数' });
+                sendApiError(res, { code: ERROR_CODES.INVALID_REQUEST_BODY, message: 'missing ids Arguments for array or date range' });
                 return;
             }
 
-            // ==================== Skill 管理 ====================
+            // ==================== Skill management ====================
 
-            // GET /admin/skills - 列出所有可用 skills
+            // GET /admin/skills - list all available skills
             if (method === 'GET' && pathname === '/skills') {
                 const skills = await listSkills();
                 sendJson(res, 200, skills);
                 return;
             }
 
-            // GET /admin/skills/:name - 获取 skill 详情
+            // GET /admin/skills/:name - get skill Details
             const skillDetailMatch = pathname.match(/^\/skills\/([^/]+)$/);
             if (method === 'GET' && skillDetailMatch) {
                 const skill = await loadSkill(skillDetailMatch[1]);
@@ -1056,19 +1056,19 @@ export function createAdminRouter(context) {
                 return;
             }
 
-            // POST /admin/chatgpt/skill/execute - 执行 skill 任务
-            // Body: { skill: "name", files: ["/path"], task: "描述", model?: "gpt-thinking" }
-            //   或: { system_prompt: "...", files: [...], task: "描述", model?: "..." }
+            // POST /admin/chatgpt/skill/execute - Implementation skill task
+            // Body: { skill: "name", files: ["/path"], task: "description", model?: "gpt-thinking" }
+            //   or: { system_prompt: "...", files: [...], task: "description", model?: "..." }
             if (method === 'POST' && pathname === '/chatgpt/skill/execute') {
                 const body = await readBody(req);
                 const { skill: skillName, system_prompt: rawSystemPrompt, files: filePaths, task, model: modelOverride } = body;
 
                 if (!task) {
-                    sendApiError(res, { code: ERROR_CODES.INVALID_REQUEST_BODY, message: '缺少 task 参数' });
+                    sendApiError(res, { code: ERROR_CODES.INVALID_REQUEST_BODY, message: 'missing task parameters' });
                     return;
                 }
 
-                // 加载 skill 模板，或使用原始 system_prompt
+                // load skill Template, or original system_prompt
                 let skill = null;
                 let systemPrompt = rawSystemPrompt || '';
                 let skillModel = null;
@@ -1082,20 +1082,20 @@ export function createAdminRouter(context) {
                     skillModel = skill.model || null;
                 }
                 if (!systemPrompt) {
-                    sendApiError(res, { code: ERROR_CODES.INVALID_REQUEST_BODY, message: '需要 skill 或 system_prompt 参数' });
+                    sendApiError(res, { code: ERROR_CODES.INVALID_REQUEST_BODY, message: 'Yes. skill or system_prompt parameters' });
                     return;
                 }
 
                 const taskId = `skill-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
                 const requestedModel = modelOverride || skillModel || 'gpt-thinking';
 
-                // 异步执行 skill 任务（直接调用 backend generate，避免 HTTP 自引用死锁）
+                // Step execution skill Task (direct call) backend generate, Avoid HTTP Quote Death Lock)
                 const executePromise = (async () => {
                     const state = { status: 'running', startedAt: Date.now() };
                     skillTasks.set(taskId, state);
 
                     try {
-                        // Step 1: 读取文件内容
+                        // Step 1: Read File Contents
                         state.step = 'reading_files';
                         let fileContext = '';
                         if (filePaths && filePaths.length > 0) {
@@ -1105,21 +1105,21 @@ export function createAdminRouter(context) {
                                     const content = await fs.readFile(fp, 'utf-8');
                                     parts.push(`--- FILE: ${path.basename(fp)} ---\n${content}\n--- END FILE ---`);
                                 } catch (e) {
-                                    parts.push(`--- FILE: ${path.basename(fp)} (读取失败: ${e.message}) ---`);
+                                    parts.push(`--- FILE: ${path.basename(fp)} (Reading Failed: ${e.message}) ---`);
                                 }
                             }
                             fileContext = parts.join('\n\n');
                         }
 
-                        // Step 2: 直接调用 backend generate（绕过 HTTP，避免单 worker 死锁）
+                        // Step 2: Direct Call backend generate(Surround HTTP, Avoid single worker Deadlock.)
                         state.step = 'executing';
                         const backend = getBackend();
                         const poolCtx = queueManager?.getPoolContext?.();
                         if (!poolCtx) {
-                            throw new Error('浏览器 Pool 未初始化');
+                            throw new Error('browser Pool not initialized');
                         }
 
-                        const userPrompt = `${fileContext ? '## 上下文文件\n\n' + fileContext + '\n\n' : ''}## 任务\n\n${task}`;
+                        const userPrompt = `${fileContext? '## Context File\n\n' + fileContext + '\n\n': ''}## task\n\n${task}`;
                         const fullPrompt = `${systemPrompt}\n\n${userPrompt}`;
 
                         const result = await backend.generate(poolCtx, fullPrompt, [], requestedModel, {
@@ -1128,7 +1128,7 @@ export function createAdminRouter(context) {
                         });
 
                         if (result.error) {
-                            throw new Error(`生成失败: ${result.error}`);
+                            throw new Error(`generation failed: ${result.error}`);
                         }
 
                         state.status = 'completed';
@@ -1136,7 +1136,7 @@ export function createAdminRouter(context) {
                         state.result = result.text || result.content || '';
                         state.conversationUrl = result.conversationUrl || null;
 
-                        // gpt-thinking stream_handoff 只返回简介，从云端获取完整回复
+                        // gpt-thinking stream_handoff Only return profile to get a full response from the cloud
                         if (state.result.length < 200 && state.conversationUrl) {
                             state.step = 'fetching_full_response';
                             const convIdMatch = state.conversationUrl.match(/\/c\/([0-9a-f-]+)/);
@@ -1181,7 +1181,7 @@ export function createAdminRouter(context) {
                     }
                 })();
 
-                // 立即返回 taskId，客户端可轮询状态
+                // Return Now taskId, Client Query Status
                 sendJson(res, 200, {
                     taskId,
                     skill: skillName || 'custom',
@@ -1190,12 +1190,12 @@ export function createAdminRouter(context) {
                     statusUrl: `/admin/chatgpt/skill/status/${taskId}`
                 });
 
-                // 后台执行
+                // Backstage execution
                 executePromise.catch(() => {});
                 return;
             }
 
-            // GET /admin/chatgpt/skill/status/:taskId - 查询 skill 执行状态
+            // GET /admin/chatgpt/skill/status/:taskId - Question skill Execute Status
             const skillStatusMatch = pathname.match(/^\/chatgpt\/skill\/status\/(.+)$/);
             if (method === 'GET' && skillStatusMatch) {
                 const taskState = skillTasks.get(skillStatusMatch[1]);
@@ -1203,7 +1203,7 @@ export function createAdminRouter(context) {
                     sendApiError(res, { code: ERROR_CODES.NOT_FOUND, message: 'Task not found', status: 404 });
                 } else {
                     const response = { ...taskState };
-                    // 清理已完成超过 5 分钟的任务
+                    // Cleanup completed more than 5 A minute job.
                     if (taskState.status !== 'running' && Date.now() - (taskState.completedAt || 0) > 300000) {
                         skillTasks.delete(skillStatusMatch[1]);
                     }
@@ -1217,7 +1217,7 @@ export function createAdminRouter(context) {
             res.end(JSON.stringify({ error: 'Not Found' }));
 
         } catch (err) {
-            logger.error('管理器', `请求处理失败: ${err.message}`);
+            logger.error('manager', `Request processing failed: ${err.message}`);
             sendApiError(res, {
                 code: ERROR_CODES.INTERNAL_ERROR,
                 message: err.message

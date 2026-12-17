@@ -11,21 +11,21 @@ import {
 
 const settingsStore = useSettingsStore();
 
-// 状态
+// status
 const loading = ref(true);
 const vncStatus = ref(null);
 const connectionState = ref('disconnected'); // disconnected, connecting, connected, error
 const errorMessage = ref('');
 const isFullscreen = ref(false);
 
-// DOM 引用
+// DOM References
 const vncContainer = ref(null);
 
-// noVNC 实例
+// noVNC instance
 let rfb = null;
 let RFB = null;
 
-// 获取 VNC 状态
+// get VNC status
 async function fetchVncStatus() {
     try {
         const res = await fetch('/admin/vnc/status', {
@@ -35,13 +35,13 @@ async function fetchVncStatus() {
             vncStatus.value = await res.json();
         }
     } catch (e) {
-        console.error('获取 VNC 状态失败', e);
+        console.error('get VNC Status Failed', e);
     } finally {
         loading.value = false;
     }
 }
 
-// 连接 VNC
+// connection VNC
 async function connectVnc() {
     if (!vncStatus.value?.enabled) return;
 
@@ -49,27 +49,27 @@ async function connectVnc() {
     errorMessage.value = '';
 
     try {
-        // 动态导入 noVNC
+        // Dynamic Import noVNC
         if (!RFB) {
             const module = await import('@novnc/novnc/core/rfb.js');
             RFB = module.default;
         }
 
-        // 构建 WebSocket URL
+        // Build WebSocket URL
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const wsUrl = `${protocol}//${window.location.host}/admin/vnc?token=${settingsStore.token}`;
 
-        // 创建 RFB 实例
+        // Create RFB instance
         rfb = new RFB(vncContainer.value, wsUrl, {
             wsProtocols: ['binary']
         });
 
-        // 配置
-        rfb.scaleViewport = true;   // 缩放远程画面以适应容器
-        rfb.clipViewport = false;   // 不裁剪视口
-        rfb.resizeSession = false;   // 允许调整远程会话分辨率
+        // configuration
+        rfb.scaleViewport = true;   // Scale remote images to fit containers
+        rfb.clipViewport = false;   // No clippings
+        rfb.resizeSession = false;   // Allows the remote session resolution to be adjusted
 
-        // 事件监听
+        // Listen to event
         rfb.addEventListener('connect', () => {
             connectionState.value = 'connected';
         });
@@ -77,7 +77,7 @@ async function connectVnc() {
         rfb.addEventListener('disconnect', (e) => {
             connectionState.value = 'disconnected';
             if (e.detail.clean === false) {
-                errorMessage.value = '连接意外断开';
+                errorMessage.value = 'Connection unexpectedly disconnected';
             }
             rfb = null;
         });
@@ -88,11 +88,11 @@ async function connectVnc() {
 
     } catch (e) {
         connectionState.value = 'error';
-        errorMessage.value = e.message || '连接失败';
+        errorMessage.value = e.message || 'Connection failed';
     }
 }
 
-// 断开连接
+// Disconnect
 function disconnectVnc() {
     if (rfb) {
         rfb.disconnect();
@@ -101,7 +101,7 @@ function disconnectVnc() {
     connectionState.value = 'disconnected';
 }
 
-// 切换全屏
+// Toggle Full Screen
 function toggleFullscreen() {
     if (!vncContainer.value) return;
 
@@ -114,7 +114,7 @@ function toggleFullscreen() {
     }
 }
 
-// 监听全屏变化
+// Listen to full screen changes
 function handleFullscreenChange() {
     isFullscreen.value = !!document.fullscreenElement;
 }
@@ -132,40 +132,40 @@ onUnmounted(() => {
 
 <template>
     <a-layout style="background: transparent;">
-        <a-card title="虚拟显示器" :bordered="false" style="height: 100%">
-            <!-- 加载中 -->
+        <a-card title="Virtual monitor" :bordered="false" style="height: 100%">
+            <!-- Loading -->
             <div v-if="loading" style="text-align: center; padding: 48px;">
                 <a-spin size="large" />
-                <div style="margin-top: 16px; color: #8c8c8c;">正在检查 VNC 状态...</div>
+                <div style="margin-top: 16px; color: #8c8c8c;">Checking VNC status...</div>
             </div>
 
-            <!-- 非 xvfbMode -->
+            <!-- Not xvfbMode -->
             <div v-else-if="!vncStatus?.xvfbMode" style="text-align: center; padding: 48px;">
                 <DisconnectOutlined style="font-size: 64px; color: #bfbfbf;" />
-                <div style="margin-top: 16px; font-size: 16px; color: #595959;">程序未使用虚拟显示器运行</div>
+                <div style="margin-top: 16px; font-size: 16px; color: #595959;">Programs run without virtual monitors</div>
                 <div style="margin-top: 8px; color: #8c8c8c;">
-                    VNC 远程显示功能仅在 Linux 环境下使用 <code>-xvfb -vnc</code> 参数启动时可用
+                    VNC Remote display only Linux Use in Environment <code>-xvfb -vnc</code> Available on parameter startup
                 </div>
             </div>
 
-            <!-- xvfbMode 但 VNC 未启用 -->
+            <!-- xvfbMode But... VNC Not enabled -->
             <div v-else-if="!vncStatus?.enabled" style="text-align: center; padding: 48px;">
                 <DesktopOutlined style="font-size: 64px; color: #bfbfbf;" />
-                <div style="margin-top: 16px; font-size: 16px; color: #595959;">VNC 服务未启动</div>
+                <div style="margin-top: 16px; font-size: 16px; color: #595959;">VNC Service not started</div>
                 <div style="margin-top: 8px; color: #8c8c8c;">
-                    请确保启动时包含 <code>-vnc</code> 参数，并已安装 x11vnc
+                    Make sure you include it on startup <code>-vnc</code> Parameters, installed x11vnc
                 </div>
             </div>
 
-            <!-- VNC 可用 -->
+            <!-- VNC Available -->
             <div v-else>
-                <!-- 控制栏 -->
+                <!-- Control Bar -->
                 <div style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
                     <div>
-                        <a-tag v-if="connectionState === 'connected'" color="success">已连接</a-tag>
-                        <a-tag v-else-if="connectionState === 'connecting'" color="processing">连接中...</a-tag>
-                        <a-tag v-else-if="connectionState === 'error'" color="error">连接错误</a-tag>
-                        <a-tag v-else color="default">未连接</a-tag>
+                        <a-tag v-if="connectionState === 'connected'" color="success">connected</a-tag>
+                        <a-tag v-else-if="connectionState === 'connecting'" color="processing">connecting...</a-tag>
+                        <a-tag v-else-if="connectionState === 'error'" color="error">Connection error</a-tag>
+                        <a-tag v-else color="default">Not connected</a-tag>
                         <span v-if="errorMessage" style="margin-left: 8px; color: #ff4d4f; font-size: 12px;">
                             {{ errorMessage }}
                         </span>
@@ -176,13 +176,13 @@ onUnmounted(() => {
                             <template #icon>
                                 <DesktopOutlined />
                             </template>
-                            连接
+                            connection
                         </a-button>
                         <a-button v-else danger @click="disconnectVnc">
                             <template #icon>
                                 <DisconnectOutlined />
                             </template>
-                            断开
+                            Disconnect
                         </a-button>
                         <a-button @click="toggleFullscreen" :disabled="connectionState !== 'connected'">
                             <template #icon>
@@ -198,21 +198,21 @@ onUnmounted(() => {
                     </a-space>
                 </div>
 
-                <!-- VNC 显示区域 -->
+                <!-- VNC Show Area -->
                 <div ref="vncContainer"
                     style="width: 100%; aspect-ratio: 16/9; min-height: 400px; max-height: 70vh; background: #000; border-radius: 8px; overflow: hidden;">
                     <div v-if="connectionState === 'disconnected'"
                         style="height: 100%; display: flex; align-items: center; justify-content: center; color: #595959;">
                         <div style="text-align: center;">
                             <DesktopOutlined style="font-size: 48px; color: #434343;" />
-                            <div style="margin-top: 16px;">点击"连接"按钮查看远程显示器</div>
+                            <div style="margin-top: 16px;">Click"connection"Button to View Remote Monitor</div>
                         </div>
                     </div>
                 </div>
 
-                <!-- 信息 -->
+                <!-- Information -->
                 <div style="margin-top: 12px; font-size: 12px; color: #8c8c8c;">
-                    显示器: {{ vncStatus.display }} | VNC 端口: {{ vncStatus.port }}
+                    Monitor: {{ vncStatus.display }} | VNC port: {{ vncStatus.port }}
                 </div>
             </div>
         </a-card>

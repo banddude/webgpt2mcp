@@ -22,54 +22,54 @@ import { message, Modal } from 'ant-design-vue';
 
 const settingsStore = useSettingsStore();
 
-// 数据状态
+// Data Status
 const loading = ref(false);
 const records = ref([]);
 const total = ref(0);
 const page = ref(1);
 const pageSize = ref(50);
 
-// 筛选状态
+// Filter Status
 const dateRange = ref([]);
 const statusFilter = ref('all');
 const modelFilter = ref('');
 const searchText = ref('');
 const modelOptions = ref([]);
 
-// 多选状态
+// Multiple Select Status
 const selectedRowKeys = ref([]);
 const selectedRows = ref([]);
 
-// 统计摘要
+// Statistical summary
 const stats = ref({ total: 0, success: 0, failed: 0, avgDuration: 0 });
 
-// 详情抽屉
+// The details drawer.
 const drawerVisible = ref(false);
 const currentRecord = ref(null);
 const detailLoading = ref(false);
 
-// 快速预览弹窗
+// Quick Preview Blast Window
 const previewModalVisible = ref(false);
 const previewContent = ref('');
 const previewMediaType = ref('text'); // text, image, video
 const previewMediaUrl = ref('');
-const previewTitle = ref('快速预览');
+const previewTitle = ref('Quick Preview');
 
-// 媒体数据缓存 (blob URLs)
+// Media Data Cache (blob URLs)
 const mediaCache = ref({});
 
-// 发送请求相关
+// Send Request Relevant
 const isMobile = ref(window.innerWidth <= 768);
 let resizeHandler = null;
 
-// 状态配置
+// Status Configuration
 const statusConfig = {
-    success: { color: '#52c41a', text: '成功', icon: CheckCircleOutlined },
-    failed: { color: '#ff4d4f', text: '失败', icon: CloseCircleOutlined },
-    pending: { color: '#faad14', text: '处理中', icon: ClockCircleOutlined }
+    success: { color: '#52c41a', text: 'succeeded', icon: CheckCircleOutlined },
+    failed: { color: '#ff4d4f', text: 'failed', icon: CloseCircleOutlined },
+    pending: { color: '#faad14', text: 'Processing', icon: ClockCircleOutlined }
 };
 
-// 获取历史列表
+// Get History List
 const fetchHistory = async () => {
     loading.value = true;
     try {
@@ -99,17 +99,17 @@ const fetchHistory = async () => {
             const data = await res.json();
             records.value = data.items || [];
             total.value = data.total || 0;
-            // 预加载缩略图
+            // Preload Thumbnail
             preloadThumbnails();
         }
     } catch (e) {
-        message.error('获取历史记录失败');
+        message.error('Failed to access history');
     } finally {
         loading.value = false;
     }
 };
 
-// 预加载列表中的缩略图
+// Append a thumbnail to the table
 const preloadThumbnails = async () => {
     for (const record of records.value) {
         if (record.responseMedia && record.responseMedia.length > 0) {
@@ -121,7 +121,7 @@ const preloadThumbnails = async () => {
     }
 };
 
-// 获取统计摘要
+// Access to statistical summaries
 const fetchStats = async () => {
     try {
         const params = new URLSearchParams();
@@ -137,11 +137,11 @@ const fetchStats = async () => {
             stats.value = await res.json();
         }
     } catch (e) {
-        console.error('获取统计失败', e);
+        console.error('Failed to get statistics', e);
     }
 };
 
-// 获取模型列表
+// Get Model List
 const fetchModels = async () => {
     try {
         const res = await fetch('/admin/history/models', {
@@ -151,11 +151,11 @@ const fetchModels = async () => {
             modelOptions.value = await res.json();
         }
     } catch (e) {
-        console.error('获取模型列表失败', e);
+        console.error('Failed to fetch model list', e);
     }
 };
 
-// 查看详情
+// View Details
 const viewDetail = async (record) => {
     drawerVisible.value = true;
     detailLoading.value = true;
@@ -165,7 +165,7 @@ const viewDetail = async (record) => {
         });
         if (res.ok) {
             currentRecord.value = await res.json();
-            // 预加载详情中的媒体
+            // Media in Preload Details
             if (currentRecord.value.responseMedia) {
                 for (const media of currentRecord.value.responseMedia) {
                     if (media.localPath && media.status === 'downloaded') {
@@ -175,20 +175,20 @@ const viewDetail = async (record) => {
             }
         }
     } catch (e) {
-        message.error('获取详情失败');
+        message.error('Failed to get details');
     } finally {
         detailLoading.value = false;
     }
 };
 
-// 获取媒体 Blob URL（带认证）
+// Access to media Blob URL(With authentication)
 const getMediaBlobUrl = async (media) => {
     if (!media.localPath) return null;
 
     const filename = media.localPath.split('/').pop();
     const cacheKey = filename;
 
-    // 检查缓存
+    // Check Cache
     if (mediaCache.value[cacheKey]) {
         return mediaCache.value[cacheKey];
     }
@@ -204,19 +204,19 @@ const getMediaBlobUrl = async (media) => {
             return blobUrl;
         }
     } catch (e) {
-        console.error('获取媒体失败', e);
+        console.error('Failed to access media', e);
     }
     return null;
 };
 
-// 获取缓存的 blob URL
+// Fetch Cache blob URL
 const getCachedMediaUrl = (media) => {
     if (!media || !media.localPath) return null;
     const filename = media.localPath.split('/').pop();
     return mediaCache.value[filename] || null;
 };
 
-// 重试下载媒体
+// Try downloading media again
 const retryMedia = async (recordId, mediaIndex) => {
     try {
         const res = await fetch(`/admin/history/${recordId}/retry-media`, {
@@ -229,28 +229,28 @@ const retryMedia = async (recordId, mediaIndex) => {
         });
 
         if (res.ok) {
-            message.success('下载成功');
+            message.success('Download succeeded');
             fetchHistory();
             if (currentRecord.value && currentRecord.value.id === recordId) {
                 viewDetail(currentRecord.value);
             }
         } else {
             const data = await res.json();
-            message.error(data.message || '下载失败');
+            message.error(data.message || 'Download failed');
         }
     } catch (e) {
-        message.error('请求失败');
+        message.error('Request Failed');
     }
 };
 
-// 删除记录
+// Delete Record
 const deleteRecords = (ids) => {
     Modal.confirm({
-        title: '确认删除',
-        content: `确定要删除这 ${ids.length} 条记录吗？关联的媒体文件也会被删除。`,
-        okText: '删除',
+        title: 'Confirm Delete',
+        content: `Are you sure you want to delete this? ${ids.length} A note? An associated media file will also be deleted..`,
+        okText: 'delete',
         okType: 'danger',
-        cancelText: '取消',
+        cancelText: 'Cancel',
         async onOk() {
             try {
                 const res = await fetch('/admin/history', {
@@ -262,33 +262,33 @@ const deleteRecords = (ids) => {
                     body: JSON.stringify({ ids })
                 });
                 if (res.ok) {
-                    message.success('删除成功');
+                    message.success('Deletion succeeded');
                     clearSelection();
                     fetchHistory();
                     fetchStats();
                 } else {
-                    message.error('删除失败');
+                    message.error('Failed to delete');
                 }
             } catch (e) {
-                message.error('请求失败');
+                message.error('Request Failed');
             }
         }
     });
 };
 
-// 按日期范围删除
+// Delete by Date Range
 const deleteByDateRange = () => {
     if (!dateRange.value || dateRange.value.length !== 2) {
-        message.warning('请先选择日期范围');
+        message.warning('Select the date range first');
         return;
     }
 
     Modal.confirm({
-        title: '确认删除',
-        content: `确定要删除 ${dateRange.value[0].format('YYYY-MM-DD')} 至 ${dateRange.value[1].format('YYYY-MM-DD')} 的所有记录吗？`,
-        okText: '删除',
+        title: 'Confirm Delete',
+        content: `Confirm to Delete ${dateRange.value[0].format('YYYY-MM-DD')} to ${dateRange.value[1].format('YYYY-MM-DD')} All the records??`,
+        okText: 'delete',
         okType: 'danger',
-        cancelText: '取消',
+        cancelText: 'Cancel',
         async onOk() {
             try {
                 const params = new URLSearchParams({
@@ -301,21 +301,21 @@ const deleteByDateRange = () => {
                 });
                 if (res.ok) {
                     const data = await res.json();
-                    message.success(`已删除 ${data.deleted} 条记录`);
+                    message.success(`Deleted ${data.deleted} Article records`);
                     clearSelection();
                     fetchHistory();
                     fetchStats();
                 } else {
-                    message.error('删除失败');
+                    message.error('Failed to delete');
                 }
             } catch (e) {
-                message.error('请求失败');
+                message.error('Request Failed');
             }
         }
     });
 };
 
-// 格式化时间
+// Formatting Time
 const formatTime = (timestamp) => {
     if (!timestamp) return '-';
     const date = new Date(timestamp);
@@ -327,34 +327,34 @@ const formatTime = (timestamp) => {
     });
 };
 
-// 格式化耗时
+// Formatted time-consuming
 const formatDuration = (ms) => {
     if (!ms) return '-';
     if (ms < 1000) return `${ms}ms`;
     return `${(ms / 1000).toFixed(1)}s`;
 };
 
-// 截断文本
+// Interrupt Text
 const truncateText = (text, maxLen = 120) => {
     if (!text) return '-';
     return text.length > maxLen ? text.substring(0, maxLen) + '...' : text;
 };
 
-// 判断响应是否有媒体内容
+// To judge if the response is media content.
 const hasMedia = (record) => {
     return record.responseMedia && record.responseMedia.length > 0;
 };
 
-// 获取第一个媒体
+// Access to first media
 const getFirstMedia = (record) => {
     if (!hasMedia(record)) return null;
     return record.responseMedia[0];
 };
 
-// 表格列定义
+// Table Column Definitions
 const columns = [
     {
-        title: '状态',
+        title: 'status',
         dataIndex: 'status',
         key: 'status',
         width: 70,
@@ -367,32 +367,32 @@ const columns = [
         width: 200
     },
     {
-        title: '模型',
+        title: 'model',
         dataIndex: 'model_name',
         key: 'model_name',
         width: 150,
         ellipsis: true
     },
     {
-        title: '响应',
+        title: 'response',
         key: 'response',
         width: 220
     },
     {
-        title: '媒体',
+        title: 'Media',
         key: 'media',
         width: 180,
         align: 'center'
     },
     {
-        title: '时间',
+        title: 'time',
         dataIndex: 'created_at',
         key: 'created_at',
         width: 100,
         customRender: ({ value }) => formatTime(value)
     },
     {
-        title: '耗时',
+        title: 'Time-consuming',
         dataIndex: 'duration_ms',
         key: 'duration_ms',
         width: 60,
@@ -408,14 +408,14 @@ const columns = [
     }
 ];
 
-// 监听筛选变化
+// Listen to filter changes
 watch([statusFilter, modelFilter, dateRange], () => {
     page.value = 1;
     fetchHistory();
     fetchStats();
 });
 
-// 搜索防抖
+// Search for tremors
 let searchTimeout = null;
 watch(searchText, () => {
     if (searchTimeout) clearTimeout(searchTimeout);
@@ -425,7 +425,7 @@ watch(searchText, () => {
     }, 300);
 });
 
-// 分页变化
+// Page Break Change
 const handleTableChange = (pagination) => {
     page.value = pagination.current;
     pageSize.value = pagination.pageSize;
@@ -433,43 +433,43 @@ const handleTableChange = (pagination) => {
     fetchHistory();
 };
 
-// 刷新
+// Refresh
 const handleRefresh = () => {
     fetchHistory();
     fetchModels();
 };
 
-// 快速预览响应内容
+// Quick Preview Response Contents
 const previewResponse = async (record) => {
     previewModalVisible.value = true;
     previewMediaType.value = 'text';
-    previewTitle.value = '响应预览';
+    previewTitle.value = 'Response Preview';
     if (record.status === 'failed') {
-        previewContent.value = record.error_message || '未知错误';
+        previewContent.value = record.error_message || 'unknown error';
     } else {
-        previewContent.value = record.response_text || '无响应';
+        previewContent.value = record.response_text || 'No response';
     }
 };
 
-// 快速预览 Prompt 内容
+// Quick Preview Prompt Contents
 const previewPrompt = (record) => {
     previewModalVisible.value = true;
     previewMediaType.value = 'text';
-    previewTitle.value = 'Prompt 预览';
-    previewContent.value = record.prompt || '无内容';
+    previewTitle.value = 'Prompt Preview';
+    previewContent.value = record.prompt || 'No Content';
 };
 
-// 复制预览内容到剪贴板
+// Copy preview contents to clipboard
 const copyPreviewContent = async () => {
     try {
         await navigator.clipboard.writeText(previewContent.value);
-        message.success('已复制到剪贴板');
+        message.success('Copyed to clipboard');
     } catch (e) {
-        message.error('复制失败');
+        message.error('Copy Failed');
     }
 };
 
-// 快速预览媒体
+// Quick Preview Media
 const previewMedia = async (record) => {
     const media = getFirstMedia(record);
     if (!media) return;
@@ -480,7 +480,7 @@ const previewMedia = async (record) => {
         previewMediaType.value = 'video';
     } else {
         previewMediaType.value = 'text';
-        previewContent.value = media.originalUrl || '无预览';
+        previewContent.value = media.originalUrl || 'No Preview';
         previewModalVisible.value = true;
         return;
     }
@@ -491,48 +491,48 @@ const previewMedia = async (record) => {
             previewMediaUrl.value = url;
             previewModalVisible.value = true;
         } else {
-            message.error('预览加载失败');
+            message.error('Preview Loading Failed');
         }
     } else {
-        previewContent.value = '媒体未下载或下载失败，请查看详情并重试下载';
+        previewContent.value = 'Media failed to download or download, please look for details and try again';
         previewMediaType.value = 'text';
         previewModalVisible.value = true;
     }
 };
 
-// 关闭预览弹窗
+// Turns off the preview window
 const closePreview = () => {
     previewModalVisible.value = false;
     previewContent.value = '';
     previewMediaUrl.value = '';
     previewMediaType.value = 'text';
-    previewTitle.value = '快速预览';
+    previewTitle.value = 'Quick Preview';
 };
 
-// 多选变化
+// Multiple selection of changes
 const onSelectChange = (keys, rows) => {
     selectedRowKeys.value = keys;
     selectedRows.value = rows;
 };
 
-// 批量删除选中
+// Batch Delete Selection
 const deleteSelected = () => {
     if (selectedRowKeys.value.length === 0) {
-        message.warning('请先选择要删除的记录');
+        message.warning('Please select the records to be deleted first.');
         return;
     }
     deleteRecords(selectedRowKeys.value);
 };
 
-// 清空选择
+// Empty Selection
 const clearSelection = () => {
     selectedRowKeys.value = [];
     selectedRows.value = [];
 };
 
-// === 发送请求功能 ===
+// === Send request function ===
 
-// 获取可用模型列表
+// Fetch the list of available models
 onMounted(() => {
     resizeHandler = () => { isMobile.value = window.innerWidth <= 768; };
     window.addEventListener('resize', resizeHandler);
@@ -550,20 +550,20 @@ onUnmounted(() => {
     <a-alert type="info" style="margin-bottom: 24px" message="ChatGPT sends use explicit CLI or MCP commands. Each send returns a conversation URL. Read that URL later only when requested." />
 
 
-    <!-- 统计摘要 -->
-    <a-card title="请求记录" :bordered="false">
+    <!-- Statistical summary -->
+    <a-card title="Recording of requests" :bordered="false">
         <template #extra>
             <a-button type="link" danger size="small" @click="deleteByDateRange"
                 :disabled="!dateRange || dateRange.length !== 2">
                 <template #icon>
                     <DeleteOutlined />
                 </template>
-                删除所选范围
+                Delete Selection
             </a-button>
         </template>
 
         <div class="stats-content">
-            <a-range-picker v-model:value="dateRange" :format="'YYYY-MM-DD'" :placeholder="['开始日期', '结束日期']"
+            <a-range-picker v-model:value="dateRange" :format="'YYYY-MM-DD'" :placeholder="['Start date', 'End date']"
                 size="small" class="stats-date-picker" />
 
             <a-divider type="vertical" style="height: 32px; margin: 0 16px" />
@@ -572,39 +572,39 @@ onUnmounted(() => {
                 <div class="stat-item neutral">
                     <FileTextOutlined />
                     <span class="stat-value">{{ stats.total }}</span>
-                    <span class="stat-label">总数</span>
+                    <span class="stat-label">Total</span>
                 </div>
                 <div class="stat-item success">
                     <CheckCircleOutlined />
                     <span class="stat-value">{{ stats.success }}</span>
-                    <span class="stat-label">成功</span>
+                    <span class="stat-label">succeeded</span>
                 </div>
                 <div class="stat-item error">
                     <CloseCircleOutlined />
                     <span class="stat-value">{{ stats.failed }}</span>
-                    <span class="stat-label">失败</span>
+                    <span class="stat-label">failed</span>
                 </div>
                 <div class="stat-item neutral">
                     <ClockCircleOutlined />
                     <span class="stat-value">{{ formatDuration(stats.avgDuration) }}</span>
-                    <span class="stat-label">平均耗时</span>
+                    <span class="stat-label">Average time-consuming</span>
                 </div>
             </div>
         </div>
     </a-card>
 
-    <!-- 历史记录表格 -->
+    <!-- Historical records table -->
     <a-card :bordered="false" style="margin-top: 24px">
-        <!-- 筛选工具栏 -->
+        <!-- Filter Toolbar -->
         <div class="toolbar">
             <div class="toolbar-row">
-                <a-select v-model:value="statusFilter" class="toolbar-status-select" size="small" placeholder="状态">
-                    <a-select-option value="all">全部状态</a-select-option>
-                    <a-select-option value="success">成功</a-select-option>
-                    <a-select-option value="failed">失败</a-select-option>
-                    <a-select-option value="pending">处理中</a-select-option>
+                <a-select v-model:value="statusFilter" class="toolbar-status-select" size="small" placeholder="status">
+                    <a-select-option value="all">All Status</a-select-option>
+                    <a-select-option value="success">succeeded</a-select-option>
+                    <a-select-option value="failed">failed</a-select-option>
+                    <a-select-option value="pending">Processing</a-select-option>
                 </a-select>
-                <a-select v-model:value="modelFilter" class="toolbar-model-select" size="small" placeholder="全部模型"
+                <a-select v-model:value="modelFilter" class="toolbar-model-select" size="small" placeholder="All models"
                     allow-clear show-search>
                     <a-select-option v-for="model in modelOptions" :key="model" :value="model">
                         {{ model }}
@@ -619,16 +619,16 @@ onUnmounted(() => {
                     <template #icon>
                         <DeleteOutlined />
                     </template>
-                    删除选中 ({{ selectedRowKeys.length }})
+                    Delete Selection ({{ selectedRowKeys.length }})
                 </a-button>
             </div>
             <div class="toolbar-row">
-                <a-input-search v-model:value="searchText" placeholder="搜索 Prompt 或响应内容" size="small"
+                <a-input-search v-model:value="searchText" placeholder="Search Prompt or response to content" size="small"
                     allow-clear style="width: 100%;" />
             </div>
         </div>
 
-        <!-- 表格 -->
+        <!-- Table -->
         <a-table
             :columns="columns"
             :data-source="records"
@@ -644,7 +644,7 @@ onUnmounted(() => {
                 total: total,
                 showSizeChanger: true,
                 showQuickJumper: true,
-                showTotal: (total) => `共 ${total} 条`,
+                showTotal: (total) => `Total ${total} Article`,
                 pageSizeOptions: ['20', '50', '100', '200']
             }"
             row-key="id"
@@ -653,28 +653,28 @@ onUnmounted(() => {
             @change="handleTableChange"
         >
             <template #bodyCell="{ column, record }">
-                <!-- Prompt 列：支持多行，点击弹出预览 -->
+                <!-- Prompt Column: Support multiple rows, click popup preview -->
                 <template v-if="column.key === 'prompt'">
-                    <div class="multiline-text clickable" @click="previewPrompt(record)" title="点击查看完整内容">
+                    <div class="multiline-text clickable" @click="previewPrompt(record)" title="Click to see full content">
                         {{ truncateText(record.prompt, 120) }}
                     </div>
                 </template>
 
-                <!-- 响应列 -->
+                <!-- Response column -->
                 <template v-else-if="column.key === 'response'">
                     <div v-if="record.status === 'failed'" class="multiline-text error-text clickable"
-                        @click="previewResponse(record)" title="点击查看完整内容">
-                        {{ truncateText(record.error_message, 120) || '错误' }}
+                        @click="previewResponse(record)" title="Click to see full content">
+                        {{ truncateText(record.error_message, 120) || 'error' }}
                     </div>
                     <div v-else class="multiline-text response-text clickable"
-                        @click="previewResponse(record)" title="点击查看完整内容">
+                        @click="previewResponse(record)" title="Click to see full content">
                         {{ truncateText(record.response_text, 120) || '-' }}
                     </div>
                 </template>
 
-                <!-- 媒体列：显示缩略图 -->
+                <!-- Media column: show thumbnails -->
                 <template v-else-if="column.key === 'media'">
-                    <div v-if="hasMedia(record)" class="media-thumb-cell" @click="previewMedia(record)" title="点击查看大图">
+                    <div v-if="hasMedia(record)" class="media-thumb-cell" @click="previewMedia(record)" title="Click to see a large chart">
                         <template v-if="getFirstMedia(record).status === 'downloaded'">
                             <img
                                 v-if="getFirstMedia(record).type === 'image'"
@@ -697,25 +697,25 @@ onUnmounted(() => {
                     <span v-else class="no-media">-</span>
                 </template>
 
-                <!-- 状态列 -->
+                <!-- Status Bar -->
                 <template v-else-if="column.key === 'status'">
                     <a-tag :color="statusConfig[record.status]?.color || '#8c8c8c'" size="small">
                         {{ statusConfig[record.status]?.text || record.status }}
                     </a-tag>
                 </template>
 
-                <!-- 操作列 -->
+                <!-- Operations Bar -->
                 <template v-else-if="column.key === 'action'">
                     <a-space :size="0">
 
-                        <a-tooltip title="详情">
+                        <a-tooltip title="Details">
                             <a-button type="link" size="small" @click="viewDetail(record)">
                                 <template #icon>
                                     <EyeOutlined />
                                 </template>
                             </a-button>
                         </a-tooltip>
-                        <a-tooltip title="删除">
+                        <a-tooltip title="delete">
                             <a-button type="link" size="small" danger @click="deleteRecords([record.id])">
                                 <template #icon>
                                     <DeleteOutlined />
@@ -728,43 +728,43 @@ onUnmounted(() => {
         </a-table>
     </a-card>
 
-    <!-- 详情抽屉 -->
-    <a-drawer v-model:open="drawerVisible" title="请求详情" placement="right" :width="isMobile ? '100%' : 700" :destroy-on-close="true">
+    <!-- The details drawer. -->
+    <a-drawer v-model:open="drawerVisible" title="Details of request" placement="right" :width="isMobile? '100%': 700" :destroy-on-close="true">
         <a-spin :spinning="detailLoading">
             <template v-if="currentRecord">
-                <!-- 基本信息 -->
+                <!-- Basic information -->
                 <a-descriptions :column="isMobile ? 1 : 2" size="small" bordered>
-                    <a-descriptions-item label="请求 ID" :span="2">
+                    <a-descriptions-item label="request ID" :span="2">
                         <code>{{ currentRecord.id }}</code>
                     </a-descriptions-item>
-                    <a-descriptions-item label="时间">
+                    <a-descriptions-item label="time">
                         {{ new Date(currentRecord.created_at).toLocaleString('zh-CN') }}
                     </a-descriptions-item>
-                    <a-descriptions-item label="状态">
+                    <a-descriptions-item label="status">
                         <a-tag :color="statusConfig[currentRecord.status]?.color">
                             {{ statusConfig[currentRecord.status]?.text || currentRecord.status }}
                         </a-tag>
                     </a-descriptions-item>
-                    <a-descriptions-item label="模型" :span="2">
+                    <a-descriptions-item label="model" :span="2">
                         {{ currentRecord.model_name || currentRecord.model_id || '-' }}
                     </a-descriptions-item>
-                    <a-descriptions-item label="耗时">
+                    <a-descriptions-item label="Time-consuming">
                         {{ formatDuration(currentRecord.duration_ms) }}
                     </a-descriptions-item>
-                    <a-descriptions-item label="流式">
-                        {{ currentRecord.isStreaming ? '是' : '否' }}
+                    <a-descriptions-item label="Fluid">
+                        {{ currentRecord.isStreaming? 'Yes.': 'Yes' }}
                     </a-descriptions-item>
                 </a-descriptions>
 
                 <!-- Prompt -->
                 <a-divider orientation="left">Prompt</a-divider>
                 <div class="content-box">
-                    {{ currentRecord.prompt || '无' }}
+                    {{ currentRecord.prompt || 'None' }}
                 </div>
 
-                <!-- 输入图片 -->
+                <!-- Enter a picture -->
                 <template v-if="currentRecord.inputImages && currentRecord.inputImages.length > 0">
-                    <a-divider orientation="left">输入图片</a-divider>
+                    <a-divider orientation="left">Enter a picture</a-divider>
                     <div class="media-list">
                         <span v-for="(img, idx) in currentRecord.inputImages" :key="idx" class="media-item">
                             <a-tag>{{ img.split('/').pop() }}</a-tag>
@@ -772,33 +772,33 @@ onUnmounted(() => {
                     </div>
                 </template>
 
-                <!-- 响应内容 -->
-                <a-divider orientation="left">响应内容</a-divider>
+                <!-- Response content -->
+                <a-divider orientation="left">Response content</a-divider>
                 <div class="content-box" :class="{ 'error-box': currentRecord.status === 'failed' }">
                     <template v-if="currentRecord.status === 'failed'">
-                        {{ currentRecord.error_message || '未知错误' }}
+                        {{ currentRecord.error_message || 'unknown error' }}
                     </template>
                     <template v-else>
-                        {{ currentRecord.response_text || '无响应' }}
+                        {{ currentRecord.response_text || 'No response' }}
                     </template>
                 </div>
 
-                <!-- 思考过程 -->
+                <!-- Thinking process. -->
                 <template v-if="currentRecord.reasoning_content">
-                    <a-divider orientation="left">思考过程</a-divider>
+                    <a-divider orientation="left">Thinking process.</a-divider>
                     <div class="content-box reasoning-box">
                         {{ currentRecord.reasoning_content }}
                     </div>
                 </template>
 
-                <!-- 媒体内容 -->
+                <!-- Media content -->
                 <template v-if="currentRecord.responseMedia && currentRecord.responseMedia.length > 0">
-                    <a-divider orientation="left">媒体内容 ({{ currentRecord.responseMedia.length }})</a-divider>
+                    <a-divider orientation="left">Media content ({{ currentRecord.responseMedia.length }})</a-divider>
                     <div class="media-gallery-large">
                         <div v-for="(media, idx) in currentRecord.responseMedia" :key="idx" class="media-card-large">
                             <div class="media-preview-large">
                                 <template v-if="media.status === 'downloaded' && getCachedMediaUrl(media)">
-                                    <img v-if="media.type === 'image'" :src="getCachedMediaUrl(media)" alt="生成图片" />
+                                    <img v-if="media.type === 'image'" :src="getCachedMediaUrl(media)" alt="generated image" />
                                     <video v-else-if="media.type === 'video'" :src="getCachedMediaUrl(media)" controls />
                                 </template>
                                 <template v-else>
@@ -807,16 +807,16 @@ onUnmounted(() => {
                                         <PlayCircleOutlined v-else-if="media.type === 'video'" />
                                         <FileTextOutlined v-else />
                                         <div class="media-status">
-                                            <a-tag v-if="media.status === 'failed'" color="red">下载失败</a-tag>
-                                            <a-tag v-else-if="media.status === 'external'" color="blue">外部链接</a-tag>
-                                            <a-tag v-else-if="media.status === 'pending'" color="orange">待下载</a-tag>
+                                            <a-tag v-if="media.status === 'failed'" color="red">Download failed</a-tag>
+                                            <a-tag v-else-if="media.status === 'external'" color="blue">External link</a-tag>
+                                            <a-tag v-else-if="media.status === 'pending'" color="orange">Pending download</a-tag>
                                         </div>
                                         <a-button v-if="media.status === 'failed'" type="primary" size="small"
                                             @click="retryMedia(currentRecord.id, idx)">
                                             <template #icon>
                                                 <ReloadOutlined />
                                             </template>
-                                            重试下载
+                                            Retry Download
                                         </a-button>
                                     </div>
                                 </template>
@@ -828,7 +828,7 @@ onUnmounted(() => {
         </a-spin>
     </a-drawer>
 
-    <!-- 快速预览弹窗 -->
+    <!-- Quick Preview Blast Window -->
     <a-modal
         v-model:open="previewModalVisible"
         :footer="null"
@@ -841,7 +841,7 @@ onUnmounted(() => {
                 <span>{{ previewTitle }}</span>
                 <a-button v-if="previewMediaType === 'text'" type="text" size="small" @click="copyPreviewContent">
                     <template #icon><CopyOutlined /></template>
-                    复制全文
+                    Copy the full text
                 </a-button>
             </div>
         </template>
@@ -849,7 +849,7 @@ onUnmounted(() => {
             {{ previewContent }}
         </div>
         <div v-else-if="previewMediaType === 'image'" class="preview-image-content">
-            <img :src="previewMediaUrl" alt="预览图片" />
+            <img :src="previewMediaUrl" alt="Preview Pictures" />
         </div>
         <div v-else-if="previewMediaType === 'video'" class="preview-video-content">
             <video :src="previewMediaUrl" controls autoplay />
@@ -858,12 +858,12 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-/* 图片上传区域高度控制 */
+/* Image upload area height control */
 .send-upload-area :deep(.ant-upload-drag) {
     height: calc(100% - 20px);
 }
 
-/* 统计内容样式 */
+/* Statistical Content Styles */
 .stats-content {
     display: flex;
     align-items: center;
@@ -914,7 +914,7 @@ onUnmounted(() => {
     color: #8c8c8c;
 }
 
-/* 工具栏样式 */
+/* Toolbar Styles */
 .toolbar {
     margin-bottom: 16px;
 }
@@ -930,7 +930,7 @@ onUnmounted(() => {
     margin-bottom: 0;
 }
 
-/* 工具栏 select 默认宽度 */
+/* Toolbar select Default width */
 .toolbar-status-select {
     width: 100px;
 }
@@ -957,7 +957,7 @@ onUnmounted(() => {
     }
 }
 
-/* 表格内样式 */
+/* Styles in Tables */
 .error-text {
     color: #ff4d4f;
     font-size: 12px;
@@ -968,11 +968,11 @@ onUnmounted(() => {
     color: #595959;
 }
 
-/* 多行文本 */
+/* Multiline Text */
 .multiline-text {
     font-size: 12px;
     line-height: 1.5;
-    max-height: 54px;  /* 约 3 行 */
+    max-height: 54px;  /* Approximately 3 Okay. */
     overflow: hidden;
     word-break: break-all;
 }
@@ -993,12 +993,12 @@ onUnmounted(() => {
     color: #bfbfbf;
 }
 
-/* 表格行高度适配大缩略图 */
+/* Table Row Altitude Large Thumbnail */
 :deep(.ant-table-tbody > tr > td) {
     vertical-align: middle;
 }
 
-/* 列表缩略图 - 160x160 */
+/* List Thumbnail - 160x160 */
 .media-thumb-cell {
     position: relative;
     width: 160px;
@@ -1054,7 +1054,7 @@ onUnmounted(() => {
     border-radius: 3px;
 }
 
-/* 内容框样式 */
+/* Content Box Styles */
 .content-box {
     background: #fafafa;
     border: 1px solid #f0f0f0;
@@ -1080,7 +1080,7 @@ onUnmounted(() => {
     color: #389e0d;
 }
 
-/* 详情页媒体样式 - 更大尺寸 */
+/* Details Page Media Styles - Bigger size */
 .media-gallery-large {
     display: flex;
     flex-direction: column;
@@ -1130,14 +1130,14 @@ onUnmounted(() => {
     font-size: 14px;
 }
 
-/* 媒体列表 */
+/* Media List */
 .media-list {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
 }
 
-/* 预览弹窗内容 */
+/* Preview of the contents of the bullet window */
 .preview-text-content {
     background: #fafafa;
     border: 1px solid #f0f0f0;
@@ -1178,18 +1178,18 @@ onUnmounted(() => {
     border-radius: 4px;
 }
 
-/* 图片上传区域尺寸 */
+/* Size of Image Uploading Area */
 .send-upload-area {
     flex: 0 0 280px;
     min-width: 200px;
 }
 
-/* 日期选择器 */
+/* Date Selector */
 .stats-date-picker {
     width: 240px;
 }
 
-/* 响应式 - 平板及以下 */
+/* Response - tablet and below */
 @media (max-width: 768px) {
     .send-upload-area {
         flex: 1 1 100% !important;
@@ -1268,7 +1268,7 @@ onUnmounted(() => {
     }
 }
 
-/* 响应式 - 手机 */
+/* Response - Cell phone. */
 @media (max-width: 576px) {
     .stats-content {
         flex-direction: column;

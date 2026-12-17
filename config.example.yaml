@@ -1,75 +1,75 @@
-# 日志等级: debug | info | warn | error
+# Log Level: debug | info | warn | error
 logLevel: info
 
 server:
-  # 监听端口
+  # Listen Port
   port: 3000
-  # 鉴权 API Token 至少为 10 个字符 (可使用 npm run genkey 生成)
-  # 该配置会对 API 接口和 WebUI 生效
+  # Supervisory authority API Token At least for 10 Characters (Available npm run genkey generate)
+  # The configuration will API Interfaces and WebUI Entry into force
   auth: sk-change-me-to-your-secure-key
 
 backend:
   # ========================================
-  # Pool 配置
+  # Pool configuration
   # ========================================
   pool:
     # ========================================
-    # 浏览器实例列表
+    # List of Browser Examples
     # ========================================
-    # 每个 Instance 代表一个独立的浏览器进程 (Context + UserData + Proxy)
-    # 登录模式:
-    #   npm start -- -login              启动第一个 Worker 进行登录
-    #   npm start -- -login=workerName   启动指定名称的 Worker 进行登录
-    # 注意: Worker 名称在全局必须唯一
+    # Every one Instance Represents an independent browser process (Context + UserData + Proxy)
+    # login mode:
+    #   npm start -- -login              Start first Worker Organisation
+    #   npm start -- -login=workerName   Start the given name Worker Organisation
+    # Note: Worker The name must be the only one in the world.
     # ========================================
     instances:
       # ------------------------------------------------
-      # [实例 1] 默认浏览器实例
+      # [instance 1] Default browser instance
       # ------------------------------------------------
-      - name: "browser_default"        # 实例 ID (用于日志显示和Cookie获取)
-        # userDataMark 不设置时，数据存放在 data/camoufoxUserData
-        # 同一实例下的所有 Worker 共享浏览器数据和登录状态
-        # 使用 Google OAuth 等统一登录时，只需登录一次即可用于所有 Worker
+      - name: "browser_default"        # instance ID (Use for log display and Cookie get)
+        # userDataMark If not set, the data is stored in data/camoufoxUserData
+        # All in the same instance Worker Share browser data and login status
+        # use Google OAuth Once the login is done, it can be used for all. Worker
         
-        # 该浏览器实例具备的能力 (适配器列表)
-        # 相当于在这个浏览器里打开了不同的标签页
+        # Capability of the browser example (List of adapters)
+        # It's like opening different tabs in this browser.
         workers:
-          - name: "default"            # 唯一标识 (用于登录模式和日志显示)
-            # 适配器类型列表:
-            #   lmarena                (LMArena 图片生成)
-            #   lmarena_text           (LMArena 文本生成)
-            #   gemini_biz             (Gemini Business 图片、视频生成)
-            #   gemini_biz_text        (Gemini Business 文本生成)
-            #   gemini                 (Google Gemini 图片、视频生成)
-            #   gemini_text            (Google Gemini 文本生成)
-            #   zai_is                 (zAI 图片生成)
-            #   zai_is_text            (zAI 文本生成)
-            #   nanobananafree_ai      (NanoBananaFree 图片生成)
-            #   zenmux_ai_text         (ZenMux 文本生成)
-            #   chatgpt                (ChatGPT 图片生成)
-            #   chatgpt_text           (ChatGPT 文本生成)
-            #   sora                   (Sora 视频生成)
-            #   deepseek_text          (DeepSeek 文本生成)
-            #   doubao                 (豆包 图片生成)
-            #   doubao_text            (豆包 文本生成)
-            #   test                   (浏览器检测，仅供调试使用)
-            type: lmarena              # 适配器类型
+          - name: "default"            # Unique ID (For login mode and login display)
+            # List of adapter types:
+            #   lmarena                (LMArena image generation)
+            #   lmarena_text           (LMArena text generation)
+            #   gemini_biz             (Gemini Business Pictures, video generation)
+            #   gemini_biz_text        (Gemini Business text generation)
+            #   gemini                 (Google Gemini Pictures, video generation)
+            #   gemini_text            (Google Gemini text generation)
+            #   zai_is                 (zAI image generation)
+            #   zai_is_text            (zAI text generation)
+            #   nanobananafree_ai      (NanoBananaFree image generation)
+            #   zenmux_ai_text         (ZenMux text generation)
+            #   chatgpt                (ChatGPT image generation)
+            #   chatgpt_text           (ChatGPT text generation)
+            #   sora                   (Sora Video Generation)
+            #   deepseek_text          (DeepSeek text generation)
+            #   doubao                 (Doubao. image generation)
+            #   doubao_text            (Doubao. text generation)
+            #   test                   (Browser Test, debugging only)
+            type: lmarena              # Adapter Type
 
       # ------------------------------------------------
-      # 以下为多实例配置示例 (默认注释)
+      # Below are examples of multi-case configurations (Default Comment)
       # ------------------------------------------------
       
-      # [实例 2] 独立数据目录 + 专属代理
+      # [instance 2] Independent Data Catalogue + Dedicated Agent
       # - name: "browser_us_01"
-      #   userDataMark: "us_01"        # 数据目录: data/camoufoxUserData_us_01
+      #   userDataMark: "us_01"        # Data Directory: data/camoufoxUserData_us_01
       #   
-      #   # 实例级代理 (该实例下所有 Worker 共享此代理)
+      #   # Case-level proxy (All in this instance Worker Share this agent)
       #   proxy:
       #     enable: true
       #     type: socks5
       #     host: 192.168.1.10
       #     port: 1080
-      #     user: myuser               # 可选认证
+      #     user: myuser               # Optional Authentication
       #     passwd: mypassword
       #
       #   workers:
@@ -79,98 +79,98 @@ backend:
       #     - name: "us_zai"
       #       type: zai_is
       #     
-      #     # 聚合类型 Worker (单标签多后端)
+      #     # Aggregation Type Worker (Single Tab Backend)
       #     - name: "us_merged"
       #       type: merge
       #       mergeTypes: [gemini_biz, nanobananafree_ai]
-      #       mergeMonitor: gemini_biz  # 空闲时挂机监控的后端 (可选，留空则不启用)
+      #       mergeMonitor: gemini_biz  # Backend for hang-up surveillance during free time (Optional, leave empty and not enabled)
 
-      # [实例 3] 强制直连 (不使用代理)
+      # [instance 3] Force Direct Company (Do not use proxy)
       # - name: "browser_direct"
       #   userDataMark: "direct"
       #   proxy:
-      #     enable: false              # 即使有全局代理也不使用
+      #     enable: false              # Not even with a global agent.
       #
       #   workers:
       #     - name: "direct_gemini"
       #       type: gemini_biz
 
   # ========================================
-  # 适配器专属配置 (按需填写)
+  # Compatible exclusive configuration (Fill in on demand)
   # ========================================
   adapter:
-    # Gemini Business 设置
+    # Gemini Business settings
     gemini_biz:
-      # 入口URL
-      # 示例: "https://business.gemini.google/home/cid/8888a888-b6e0-88be-86e1-888cf3ee8cf4"
+      # entry point URL
+      # Example:: "https://business.gemini.google/home/cid/8888a888-b6e0-88be-86e1-888cf3ee8cf4"
       entryUrl: ""
-    # Lmarena 配置
+    # Lmarena configuration
     lmarena:
-      # 开启后直接返回图片 URL (但其他不支持该选项的适配器仍然会返回 Base64)
+      # Return pictures directly after opening URL (But other adapters who do not support this option will still return Base64)
       returnUrl: false
-      # 该适配器的模型黑白名单 (每个适配器都可以使用该功能，配置上级为适配器ID，推荐使用 WebUI 修改)
+      # The model black and white list of the adapter (Each adapter can use the function and configure it to its superiors.ID, Recommended for use WebUI Modify)
       # modelFilter:
-      #  mode: whitelist                        # 白名单whitelist 黑名单blacklist
-      #  list:                                  # 仅启用和仅禁用的模型列表
+      #  mode: whitelist                        # White list.whitelist Blacklist.blacklist
+      #  list:                                  # Enable and disable only the model list
       #    - gemini-3-pro-image-preview
       #    - gemini-3-pro-image-preview-2k
       #    - gemini-2.5-flash-image-preview
       
 
 browser:
-  # 浏览器可执行文件路径 (留空则使用默认的)
-  # 非必要不建议修改，否则你要处理很多额外依赖
-  # Windows系统示例 "C:\\camoufox\\camoufox.exe"
-  # Linux系统示例 "/opt/camoufox/camoufox"
+  # Browser Executable File Path (Use default for emptying)
+  # You don't have to suggest changes, or you have to deal with a lot of extra dependencies.
+  # Windows Examples of systems "C:\\camoufox\\camoufox.exe"
+  # Linux Examples of systems "/opt/camoufox/camoufox"
   path: ""
   
-  # 是否启用无头模式
+  # Whether headless mode is enabled
   headless: false
 
-  # 拟人鼠标轨迹模式
-  # - false:  禁用拟人轨迹，使用 Playwright 原生点击（性能最好，但会被自动化检测）
-  # - true:   使用项目优化的 ghost-cursor（更拟人化，如不会点击正中心，但性能稍差）
-  # - "camou": 使用 Camoufox 内置轨迹（性能与拟人化的平衡）
+  # Drawr Mouse Trail Mode
+  # - false:  Disable the person's trajectory, use Playwright Native clicks (best performance, but automated testing))
+  # - true:   Use project optimization ghost-cursor(It's more human, if you don't click on the center, but it's a little worse.)
+  # - "camou": use Camoufox Internal trajectory (balance between performance and humanization))
   humanizeCursor: true
 
-  # 站点隔离 (fission.autostart)
-  # 开启保持 Firefox 默认开启状态
-  # 关闭此项可显著降低内存占用，防止低配服务器崩溃
-  # ⚠️ 风险提示: 正常 Firefox 用户默认开启 Fission，虽然关闭它不会泄露常规指纹，
-  # 但极高阶的反爬系统可能会通过检测“单进程模型”或“跨进程通信延迟”来识别自动化特征！
+  # Site quarantine. (fission.autostart)
+  # Open to hold Firefox Default Open Status
+  # Closing this option will significantly reduce memory occupancy and prevent the collapse of low-end servers
+  # ⚠️ Risk tip: Normal Firefox User Default On Fission, Even if it's closed, it won't leak the usual fingerprints.,
+  # But very high-grade anti-crawling systems may identify automated features by testing single-process models or inter-process communication delays.!
   fission: true
 
-  # CSS 性能优化注入
-  # 通过禁用网页特效在无显卡环境下降低 CPU 压力
+  # CSS Optimised infusion of performance
+  # Reduced without a graphic card by disableing web features CPU Pressure
   cssInject:
-    # 禁用网页动画
-    # 作用：移除 transition 和 animation
-    # 收益：显著降低 CPU 持续占用
-    # 风险：低。几乎不影响浏览器指纹，但可能导致部分网页布局异常
+    # Disable Web Animation
+    # Role: Remove transition and animation
+    # Gains: significant decrease CPU Ongoing occupation
+    # Risk: Low. Barely affecting browser fingerprints, but may cause some page layout anomalies
     animation: false
 
-    # 禁用滤镜和阴影
-    # 作用：移除 blur(模糊)、box-shadow(阴影) 等复杂渲染
-    # 收益：在无显卡环境下，能避免 CPU 占用 100% 导致卡顿
-    # 风险：中。界面会变得难看，少数反爬可能会检测样式计算结果
+    # Disable Filters and Shadows
+    # Role: Remove blur(Blur), box-shadow(Shadow) Waiting for complicated rendering.
+    # Proceeds: avoidable without a graphic card CPU Occupation 100% It led to Carton.
+    # Risk: Medium. Interfaces become ugly, and a few back-crawlings can test style calculations
     filter: false
 
-    # 降低字体渲染质量
-    # 作用：关闭字体抗锯齿，强制使用极速渲染模式
-    # 收益：微量减少 CPU 绘图压力
-    # ⚠️ 风险：高。会导致文字边缘有锯齿，且可能导致字体指纹与标准浏览器不符（易被高级反爬识别）
+    # Lower Font Rendering
+    # Effects: Close fonts against anti-aliasing and force ultra-fast rendering
+    # Gains: Minor decreases CPU Drawing Pressure
+    # ⚠️ Risk: High. This leads to anti-aliasing on the edge of the text and may lead to a mismatch between font fingerprints and standard browsers (which are easily recognized as highly anti-crawling).)
     font: false
 
-  # [全局代理] 如果 Instance 没有独立配置代理，将使用此配置
+  # [Global Agent] If... Instance No independent configuration agent, this configuration will be used
   proxy:
-    # 是否启用代理
+    # Whether to Enable Proxy
     enable: false
-    # 代理类型: http 或 socks5
+    # Proxy Type: http or socks5
     type: http
-    # 代理主机
+    # Proxy Host
     host: 127.0.0.1
-    # 代理端口
+    # Proxy Port
     port: 7890
-    # 代理认证 (可选)
+    # Proxy Authentication (Optional)
     # user: username
     # passwd: password

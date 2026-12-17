@@ -1,6 +1,6 @@
 /**
- * @fileoverview 系统信息工具模块
- * @description 提供系统状态、数据文件夹管理等功能
+ * @fileoverview System Information Tool Module
+ * @description Provide system status, data folder management, etc.
  */
 
 import os from 'os';
@@ -8,10 +8,10 @@ import fs from 'fs';
 import path from 'path';
 import { logger } from './logger.js';
 
-// 服务启动时间
+// Service start time
 const startTime = Date.now();
 
-// 版本信息（从 package.json 读取）
+// Version Information (from package.json Read)
 let version = '1.0.0';
 try {
     const pkgPath = path.join(process.cwd(), 'package.json');
@@ -21,12 +21,12 @@ try {
     }
 } catch (e) { /* ignore */ }
 
-// CPU 使用率采样数据
+// CPU Usage sample data
 let lastCpuInfo = null;
 
 /**
- * 获取 CPU 使用率（跨平台）
- * @returns {number} CPU 使用率百分比
+ * get CPU Usage rate (cross-platform))
+ * @returns {number} CPU Percentage of usage
  */
 function getCpuUsage() {
     const cpus = os.cpus();
@@ -46,7 +46,7 @@ function getCpuUsage() {
 
     if (!lastCpuInfo) {
         lastCpuInfo = currentInfo;
-        return 0; // 第一次调用无法计算
+        return 0; // First call cannot be calculated
     }
 
     const idleDiff = currentInfo.idle - lastCpuInfo.idle;
@@ -59,15 +59,15 @@ function getCpuUsage() {
 }
 
 /**
- * 获取系统状态
- * @returns {object} 系统状态信息
+ * Get System Status
+ * @returns {object} System status information
  */
 export function getSystemStatus() {
     const totalMem = os.totalmem();
     const freeMem = os.freemem();
     const usedMem = totalMem - freeMem;
 
-    // 检测运行模式
+    // Test run mode
     const isXvfb = !!process.env.XVFB_RUNNING;
     const isHeadless = process.env.HEADLESS === 'true';
 
@@ -86,9 +86,9 @@ export function getSystemStatus() {
 }
 
 /**
- * 获取数据文件夹列表
- * @param {object[]} workers - 当前 Worker 配置列表
- * @returns {object[]} 数据文件夹信息
+ * Retrieving the list of data folders
+ * @param {object[]} workers - current Worker Configure List
+ * @returns {object[]} Data Folder Information
  */
 export function getDataFolders(workers = []) {
     const dataDir = path.join(process.cwd(), 'data');
@@ -100,7 +100,7 @@ export function getDataFolders(workers = []) {
     const folders = [];
     const entries = fs.readdirSync(dataDir, { withFileTypes: true });
 
-    // 构建 userDataDir -> workerName 映射
+    // Build userDataDir -> workerName Map
     const workerMap = new Map();
     for (const w of workers) {
         if (w.userDataDir) {
@@ -113,7 +113,7 @@ export function getDataFolders(workers = []) {
             const folderPath = path.join(dataDir, entry.name);
             let size = 0;
 
-            // 计算文件夹大小（递归，但限制深度避免性能问题）
+            // Calculating Folder Size (regression, but limit depth to avoid performance problems))
             try {
                 size = getFolderSize(folderPath, 3);
             } catch (e) { /* ignore */ }
@@ -132,9 +132,9 @@ export function getDataFolders(workers = []) {
 }
 
 /**
- * 删除指定的数据文件夹
- * @param {string[]} folderNames - 要删除的文件夹名称列表
- * @param {object[]} workers - 当前 Worker 配置列表（用于检查是否正在使用）
+ * Delete the specified data folder
+ * @param {string[]} folderNames - List of folder names to delete
+ * @param {object[]} workers - current Worker Configure list (to check if it is in use))
  * @returns {{success: boolean, deleted: string[], errors: string[]}}
  */
 export function deleteDataFolders(folderNames, workers = []) {
@@ -142,7 +142,7 @@ export function deleteDataFolders(folderNames, workers = []) {
     const deleted = [];
     const errors = [];
 
-    // 构建正在使用的文件夹集合
+    // Build an active folder collection
     const inUse = new Set();
     for (const w of workers) {
         if (w.userDataDir) {
@@ -151,31 +151,31 @@ export function deleteDataFolders(folderNames, workers = []) {
     }
 
     for (const name of folderNames) {
-        // 安全检查：只允许删除 camoufoxUserData 开头的文件夹
+        // Security check: delete only camoufoxUserData Synchronising folder
         if (!name.startsWith('camoufoxUserData')) {
-            errors.push(`${name}: 不允许删除非用户数据文件夹`);
+            errors.push(`${name}: Could not close temporary folder:%s`);
             continue;
         }
 
-        // 检查是否正在使用
+        // Check if it's working
         if (inUse.has(name)) {
-            errors.push(`${name}: 文件夹正在被 Worker 使用`);
+            errors.push(`${name}: Synchronising folder Worker use`);
             continue;
         }
 
         const folderPath = path.join(dataDir, name);
 
-        // 检查是否存在
+        // Check if there's any.
         if (!fs.existsSync(folderPath)) {
-            errors.push(`${name}: 文件夹不存在`);
+            errors.push(`${name}: Synchronising folder`);
             continue;
         }
 
-        // 删除文件夹
+        // Delete Folder
         try {
             fs.rmSync(folderPath, { recursive: true, force: true });
             deleted.push(name);
-            logger.info('系统', `已删除数据文件夹: ${name}`);
+            logger.info('system', `Deleted Data Folder: ${name}`);
         } catch (e) {
             errors.push(`${name}: ${e.message}`);
         }
@@ -189,8 +189,8 @@ export function deleteDataFolders(folderNames, workers = []) {
 }
 
 /**
- * 清理临时文件
- * @param {string} tempDir - 临时目录路径
+ * Clear temporary files
+ * @param {string} tempDir - Temporary Directory Path
  * @returns {{success: boolean, cleaned: number}}
  */
 export function clearTempFiles(tempDir) {
@@ -207,21 +207,21 @@ export function clearTempFiles(tempDir) {
                 cleaned++;
             } catch (e) { /* ignore */ }
         }
-        logger.info('系统', `已清理 ${cleaned} 个临时文件`);
+        logger.info('system', `Cleared ${cleaned} A temporary document`);
     } catch (e) {
-        logger.warn('系统', `清理临时文件失败: ${e.message}`);
+        logger.warn('system', `Failed to clear temporary file: ${e.message}`);
     }
 
     return { success: true, cleaned };
 }
 
-// ==================== 辅助函数 ====================
+// ==================== Auxiliary Functions ====================
 
 /**
- * 计算文件夹大小
- * @param {string} dirPath - 目录路径
- * @param {number} maxDepth - 最大深度
- * @returns {number} 字节数
+ * Calculating Folder Size
+ * @param {string} dirPath - Directory Path
+ * @param {number} maxDepth - Maximum depth
+ * @returns {number} Bytes
  */
 function getFolderSize(dirPath, maxDepth) {
     if (maxDepth <= 0) return 0;
@@ -244,9 +244,9 @@ function getFolderSize(dirPath, maxDepth) {
 }
 
 /**
- * 格式化文件大小
- * @param {number} bytes - 字节数
- * @returns {string} 格式化后的字符串
+ * Format File Size
+ * @param {number} bytes - Bytes
+ * @returns {string} Formatted Strings
  */
 function formatSize(bytes) {
     if (bytes < 1024) return `${bytes} B`;

@@ -5,7 +5,7 @@ WORKDIR /app
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=true
 
-# 1. 安装系统依赖
+# 1. System Dependence for Installation
 RUN apt-get update && apt-get install -y \
     xvfb \
     x11vnc \
@@ -22,17 +22,17 @@ RUN apt-get update && apt-get install -y \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-# 2. 复制依赖文件、脚本和补丁目录，然后安装
+# 2. Copy the directory of dependent files, scripts and patches, then install
 COPY package.json pnpm-lock.yaml ./
 COPY scripts/ ./scripts/
 COPY patches/ ./patches/
 RUN npm install -g pnpm && pnpm install --frozen-lockfile
 
-# 3. 复制源码并初始化
+# 3. Copy source code and initialize
 COPY . .
 RUN npm run init
 
 EXPOSE 3000 5900
 
-# 4. 启动服务（配置文件会自动从 config.example.yaml 复制到 data/config.yaml）
+# 4. Start service (config file automatically from config.example.yaml Copy to data/config.yaml)
 CMD ["npm", "start", "--", "-xvfb", "-vnc"]

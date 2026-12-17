@@ -40,13 +40,13 @@ export const useSettingsStore = defineStore('settings', {
             }
         },
 
-        // 错误处理辅助函数
+        // Error-processing auxiliary functions
         async handleResponse(res, successMsg) {
             let data = {};
             try {
                 data = await res.json();
             } catch (e) {
-                // 忽略JSON解析错误
+                // Ignore JSON Parsing error
             }
 
             if (res.ok) {
@@ -54,18 +54,18 @@ export const useSettingsStore = defineStore('settings', {
                 return { success: true, data };
             } else {
                 console.error('Request failed:', res.status, data);
-                // 后端返回格式: { error: { message: "..." } } 或 { message: "..." }
-                const errorMessage = data.error?.message || data.message || `请求未成功: ${res.status} ${res.statusText}`;
+                // Backend Return Format: { error: { message: "..." } } or { message: "..." }
+                const errorMessage = data.error?.message || data.message || `Request failed: ${res.status} ${res.statusText}`;
                 Modal.error({
-                    title: '保存失败',
+                    title: 'Save Failed',
                     content: errorMessage,
-                    okText: '好的'
+                    okText: 'Okay.'
                 });
                 return { success: false, data };
             }
         },
 
-        // --- 服务器配置 ---
+        // --- Server Configuration ---
         async fetchServerConfig() {
             try {
                 const res = await fetch('/admin/config/server', { headers: this.getHeaders() });
@@ -81,18 +81,18 @@ export const useSettingsStore = defineStore('settings', {
                     headers: this.getHeaders(),
                     body: JSON.stringify(config)
                 });
-                const result = await this.handleResponse(res, '服务器设置保存成功');
+                const result = await this.handleResponse(res, 'Server settings saved successfully');
                 if (result.success) {
                     this.serverConfig = config;
                     return true;
                 }
             } catch (e) {
-                Modal.error({ title: '保存失败 (网络异常)', content: e.message });
+                Modal.error({ title: 'Save Failed (Network anomaly)', content: e.message });
             }
             return false;
         },
 
-        // --- 浏览器配置 ---
+        // --- Browser Configuration ---
         async fetchBrowserConfig() {
             try {
                 const res = await fetch('/admin/config/browser', { headers: this.getHeaders() });
@@ -108,21 +108,21 @@ export const useSettingsStore = defineStore('settings', {
                     headers: this.getHeaders(),
                     body: JSON.stringify(config)
                 });
-                const result = await this.handleResponse(res, '浏览器设置保存成功');
+                const result = await this.handleResponse(res, 'Browser Settings saved successfully');
                 if (result.success) {
                     this.browserConfig = config;
                     return true;
                 }
             } catch (e) {
-                Modal.error({ title: '保存失败 (网络异常)', content: e.message });
+                Modal.error({ title: 'Save Failed (Network anomaly)', content: e.message });
             }
             return false;
         },
 
-        // --- 工作实例配置 ---
+        // --- Task instance configuration ---
         async fetchWorkerConfig() {
             try {
-                // 端点已更改为 /admin/config/instances
+                // End changed to /admin/config/instances
                 const res = await fetch('/admin/config/instances', { headers: this.getHeaders() });
                 if (res.ok) this.workerConfig = await res.json();
             } catch (e) {
@@ -131,24 +131,24 @@ export const useSettingsStore = defineStore('settings', {
         },
         async saveWorkerConfig(config) {
             try {
-                // 端点已更改为 /admin/config/instances
+                // End changed to /admin/config/instances
                 const res = await fetch('/admin/config/instances', {
                     method: 'POST',
                     headers: this.getHeaders(),
                     body: JSON.stringify(config)
                 });
-                const result = await this.handleResponse(res, '实例配置保存成功');
+                const result = await this.handleResponse(res, 'Example configuration saved successfully');
                 if (result.success) {
                     this.workerConfig = config;
                     return true;
                 }
             } catch (e) {
-                Modal.error({ title: '保存失败 (网络异常)', content: e.message });
+                Modal.error({ title: 'Save Failed (Network anomaly)', content: e.message });
             }
             return false;
         },
 
-        // --- 适配器配置与元数据 ---
+        // --- Adapter Configuration & Metadata ---
         async fetchAdaptersMeta() {
             try {
                 const res = await fetch('/admin/adapters', { headers: this.getHeaders() });
@@ -172,14 +172,14 @@ export const useSettingsStore = defineStore('settings', {
                     headers: this.getHeaders(),
                     body: JSON.stringify(config)
                 });
-                const result = await this.handleResponse(res, '适配器设置保存成功');
+                const result = await this.handleResponse(res, 'Adaptor setup saved successfully');
                 if (result.success) {
-                    // 通过合并更新本地状态
+                    // Update local status by merging
                     this.adapterConfig = { ...this.adapterConfig, ...config };
                     return true;
                 }
             } catch (e) {
-                Modal.error({ title: '保存失败 (网络异常)', content: e.message });
+                Modal.error({ title: 'Save Failed (Network anomaly)', content: e.message });
             }
             return false;
         }
