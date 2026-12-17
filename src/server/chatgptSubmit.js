@@ -1,7 +1,21 @@
 /** Exact composer input and one submission action. No response observer or retry. */
 export async function fillExactPrompt(composer, prompt, readText) {
-    await composer.fill(prompt, { timeout: 5000 });
-    const actual = await readText(composer);
+    // Long prompts (2k+ chars, aiva #1151) need more than 5s to fill and
+    // render; scale the timeout and poll readback instead of one instant read.
+    const timeout = Math.min(60000, Math.max(15000, prompt.length * 10));
+    let actual = '';
+    for (let attempt = 0; attempt < 2; attempt++) {
+        await composer.fill(prompt, { timeout });
+        const deadline = Date.now() + 5000;
+        do {
+            actual = await readText(composer);
+            const squashPoll = t => t.replace(/\s+/g, ' ').trim();
+            if (actual === prompt || squashPoll(actual) === squashPoll(prompt)) break;
+            await new Promise(r => setTimeout(r, 250));
+        } while (Date.now() < deadline);
+        const squashRetry = t => t.replace(/\s+/g, ' ').trim();
+        if (actual === prompt || squashRetry(actual) === squashRetry(prompt)) break;
+    }
     // Textareas normalize line endings. Preserve all other whitespace and text.
     const normalizeLines = text => text.replace(/\r\n?/g, '\n');
     const p = normalizeLines(prompt);
