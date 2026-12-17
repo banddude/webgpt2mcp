@@ -1,6 +1,6 @@
 /**
- * @fileoverview 请求解析模块
- * @description 负责解析聊天请求、提取提示词和处理图片
+ * @fileoverview Request Parsing Module
+ * @description Parsing chat requests, extracting tips and processing pictures
  */
 
 import fs from 'fs';
@@ -10,9 +10,9 @@ import { IMAGE_POLICY } from '../../../backend/registry.js';
 import { ERROR_CODES, getErrorMessage } from '../../errors.js';
 
 /**
- * 构造解析错误结果
- * @param {string} code - 错误码
- * @param {string} [customMessage] - 自定义消息（可选，用于包含动态参数）
+ * Construct Parsing Error Results
+ * @param {string} code - Error Code
+ * @param {string} [customMessage] - Custom Message (optional, to include dynamic parameters))
  * @returns {{success: false, error: {code: string, error: string}}}
  */
 function parseError(code, customMessage) {
@@ -27,39 +27,39 @@ function parseError(code, customMessage) {
 
 /**
  * @typedef {object} ParsedRequest
- * @property {string} prompt - 提取的提示词
- * @property {string[]} imagePaths - 图片临时文件路径
- * @property {string|null} modelId - 解析后的模型 ID
- * @property {string|null} modelName - 原始模型名称
- * @property {boolean} isStreaming - 是否流式请求
+ * @property {string} prompt - Extracted Phrasing
+ * @property {string[]} imagePaths - Picture Temporary File Path
+ * @property {string|null} modelId - Resolved Model ID
+ * @property {string|null} modelName - Original Model Name
+ * @property {boolean} isStreaming - Whether or not to flow requests
  */
 
 /**
  * @typedef {object} ParseError
- * @property {string} code - 错误码
- * @property {string} error - 错误消息
+ * @property {string} code - Error Code
+ * @property {string} error - Error message
  */
 
 /**
  * @typedef {object} ParseResult
- * @property {boolean} success - 是否解析成功
- * @property {ParsedRequest} [data] - 解析结果（成功时）
- * @property {ParseError} [error] - 错误信息（失败时）
+ * @property {boolean} success - Parsing successful
+ * @property {ParsedRequest} [data] - Parsing results (when successful))
+ * @property {ParseError} [error] - Cannot initialise Evolution's mail component.)
  */
 
 /**
- * 解析聊天请求
- * @param {object} data - 请求体数据
- * @param {object} options - 解析选项
- * @param {string} options.tempDir - 临时目录路径
- * @param {number} options.imageLimit - 图片数量限制
- * @param {string} options.backendName - 后端名称
- * @param {Function} options.getSupportedModels - 获取支持的模型列表函数
- * @param {Function} options.getImagePolicy - 获取图片策略函数
- * @param {Function} options.getModelType - 获取模型类型函数
- * @param {string} options.requestId - 请求 ID
- * @param {Function} options.logger - 日志函数
- * @returns {Promise<ParseResult>} 解析结果
+ * Parsing Chat Request
+ * @param {object} data - Request data
+ * @param {object} options - Parsing Options
+ * @param {string} options.tempDir - Temporary Directory Path
+ * @param {number} options.imageLimit - Number of Pictures Limit
+ * @param {string} options.backendName - Backend Name
+ * @param {Function} options.getSupportedModels - Retrieving Supported Model List Functions
+ * @param {Function} options.getImagePolicy - Get Photo Policy Functions
+ * @param {Function} options.getModelType - Retrieving model type functions
+ * @param {string} options.requestId - request ID
+ * @param {Function} options.logger - Log Functions
+ * @returns {Promise<ParseResult>} Parsing Results
  */
 export async function parseRequest(data, options) {
     const {
@@ -76,56 +76,56 @@ export async function parseRequest(data, options) {
     const messages = data.messages;
     const isStreaming = data.stream === true;
 
-    // 验证 messages
+    // Authentication messages
     if (!messages || messages.length === 0) {
         return parseError(ERROR_CODES.NO_MESSAGES);
     }
 
-    // 1. 解析模型参数与类型
+    // 1. Parsing model parameters and types
     let modelKey = null;
     let isTextMode = false;
 
     if (data.model) {
-        // 检查模型是否在支持列表中
+        // Check if the model is in the support list
         const supportedModels = getSupportedModels();
         const isSupported = supportedModels.data.some(m => m.id === data.model);
 
         if (isSupported) {
             modelKey = data.model;
-            logger.info('服务器', `触发模型: ${data.model}`, { id: requestId });
+            logger.info('server', `Trigger Model: ${data.model}`, { id: requestId });
 
-            // 判定是否为文本模式
+            // Determines whether or not to be text mode
             const type = getModelType ? getModelType(data.model) : 'image';
             isTextMode = type === 'text';
 
             if (isTextMode) {
-                logger.info('服务器', '解析模式: 文本对话 (虚拟上下文构建)', { id: requestId });
+                logger.info('server', 'Parsing Mode: Text dialogue (Virtual Context Build)', { id: requestId });
             } else {
-                logger.info('服务器', '解析模式: 图像生成 (仅取最后一条)', { id: requestId });
+                logger.info('server', 'Parsing Mode: Image Generation (Take only the last one)', { id: requestId });
             }
 
         } else {
-            return parseError(ERROR_CODES.INVALID_MODEL, `模型无效/后端 ${backendName} 不支持: ${data.model}`);
+            return parseError(ERROR_CODES.INVALID_MODEL, `Model invalid/Backend ${backendName} Not supported: ${data.model}`);
         }
     } else {
-        logger.info('服务器', '未指定模型，使用网页默认', { id: requestId });
+        logger.info('server', 'No model specified, use web default', { id: requestId });
     }
 
     // ============================================================
-    // 分支 A: 文本模型解析 (构建虚拟上下文)
+    // Branch A: Text model resolution (Build virtual context)
     // ============================================================
     if (isTextMode) {
         return await parseTextRequest(messages, tempDir, imageLimit, modelKey, isStreaming);
     }
 
     // ============================================================
-    // 分支 B: 生图模型解析 (原有逻辑)
+    // Branch B: Biograph model resolution (Original Logic)
     // ============================================================
     return await parseImageRequest(messages, tempDir, imageLimit, modelKey, isStreaming, getImagePolicy);
 }
 
 /**
- * 解析文本请求 (构建虚拟上下文)
+ * Parsing text requests (Build virtual context)
  */
 async function parseTextRequest(messages, tempDir, imageLimit, modelId, isStreaming) {
     let systemPrompt = '';
@@ -135,7 +135,7 @@ async function parseTextRequest(messages, tempDir, imageLimit, modelId, isStream
     const imagePaths = [];
     let globalImageCount = 0;
 
-    // 辅助函数：处理单条消息内容
+    // Auxiliary function: handles a single message content
     async function processContent(content) {
         let textBuffer = '';
         if (typeof content === 'string') {
@@ -147,9 +147,9 @@ async function parseTextRequest(messages, tempDir, imageLimit, modelId, isStream
                 } else if (item.type === 'image_url' && item.image_url?.url) {
                     globalImageCount++;
 
-                    // 图片数量限制检查
+                    // Picture number limit check
                     if (imageLimit > 0 && globalImageCount > imageLimit) {
-                        textBuffer += `[图片${globalImageCount} (已忽略:超过限制)]`;
+                        textBuffer += `[image${globalImageCount} (Ignored:Beyond the limit)]`;
                         continue;
                     }
 
@@ -158,13 +158,13 @@ async function parseTextRequest(messages, tempDir, imageLimit, modelId, isStream
                         const imagePath = await saveBase64Image(url, tempDir);
                         if (imagePath) {
                             imagePaths.push(imagePath);
-                            // 插入占位符
-                            textBuffer += `[图片${globalImageCount}]`;
+                            // Insert placeholder
+                            textBuffer += `[image${globalImageCount}]`;
                         } else {
-                            textBuffer += `[图片${globalImageCount} (上传失败)]`;
+                            textBuffer += `[image${globalImageCount} (Upload failed)]`;
                         }
                     } else {
-                        textBuffer += `[图片${globalImageCount} (无效链接)]`;
+                        textBuffer += `[image${globalImageCount} (Invalid Link)]`;
                     }
                 }
             }
@@ -172,17 +172,17 @@ async function parseTextRequest(messages, tempDir, imageLimit, modelId, isStream
         return textBuffer;
     }
 
-    // 1. 提取 System Prompt
+    // 1. Ripping System Prompt
     const systemMsg = messages.find(m => m.role === 'system');
     if (systemMsg) {
         const content = await processContent(systemMsg.content);
         if (content) {
-            systemPrompt = `=== 系统指令 (永远置顶) ===\n${content}\n\n`;
+            systemPrompt = `=== System Command (♪ Forever on top ♪) ===\n${content}\n\n`;
         }
     }
 
-    // 2. 区分历史和当前消息
-    // 找到最后一条 user 消息的索引
+    // 2. Distinguishing History from Current Message
+    // Found the last one. user Message Index
     let lastUserIndex = -1;
     for (let i = messages.length - 1; i >= 0; i--) {
         if (messages[i].role === 'user') {
@@ -195,13 +195,13 @@ async function parseTextRequest(messages, tempDir, imageLimit, modelId, isStream
         return parseError(ERROR_CODES.NO_USER_MESSAGES);
     }
 
-    // 3. 构建历史对话 (不包含 system 和 最后一条 user)
+    // 3. Build History Dialogue (_Other Organiser system and Last one. user)
     const historyMessages = messages.filter((m, index) => {
         return m.role !== 'system' && index < lastUserIndex;
     });
 
     if (historyMessages.length > 0) {
-        historyPrompt += `=== 历史对话 (滑动窗口或摘要) ===\n`;
+        historyPrompt += `=== Historical dialogue (Slide Window or Summary) ===\n`;
         for (const msg of historyMessages) {
             const roleName = msg.role === 'user' ? 'User' : 'AI';
             const content = await processContent(msg.content);
@@ -210,21 +210,21 @@ async function parseTextRequest(messages, tempDir, imageLimit, modelId, isStream
         historyPrompt += `\n`;
     }
 
-    // 4. 构建当前输入
+    // 4. Build Current Input
     const lastUserMsg = messages[lastUserIndex];
     const currentContent = await processContent(lastUserMsg.content);
 
-    // 判断是否需要添加分割符号
+    // Judge whether or not to add a split symbol
     const hasContext = systemPrompt || historyPrompt;
     if (hasContext) {
-        // 有上下文，添加分割符
-        currentPrompt = `=== 当前输入 ===\nUser: ${currentContent}`;
+        // With context, add separator
+        currentPrompt = `=== Current Input ===\nUser: ${currentContent}`;
     } else {
-        // 没有上下文，直接使用内容
+        // No context, use content directly
         currentPrompt = currentContent;
     }
 
-    // 5. 合并最终 Prompt
+    // 5. Merge final Prompt
     const finalPrompt = systemPrompt + historyPrompt + currentPrompt;
 
     return {
@@ -240,10 +240,10 @@ async function parseTextRequest(messages, tempDir, imageLimit, modelId, isStream
 }
 
 /**
- * 解析生图请求 (原有逻辑)
+ * Parsing Biograph Request (Original Logic)
  */
 async function parseImageRequest(messages, tempDir, imageLimit, modelId, isStreaming, getImagePolicy) {
-    // 筛选用户消息
+    // Filter User Messages
     const userMessages = messages.filter(m => m.role === 'user');
     if (userMessages.length === 0) {
         return parseError(ERROR_CODES.NO_USER_MESSAGES);
@@ -255,7 +255,7 @@ async function parseImageRequest(messages, tempDir, imageLimit, modelId, isStrea
     const imagePaths = [];
     let imageCount = 0;
 
-    // 解析内容
+    // Parsing Content
     if (Array.isArray(lastMessage.content)) {
         for (const item of lastMessage.content) {
             if (item.type === 'text') {
@@ -263,19 +263,19 @@ async function parseImageRequest(messages, tempDir, imageLimit, modelId, isStrea
             } else if (item.type === 'image_url' && item.image_url?.url) {
                 imageCount++;
 
-                // 图片数量检查
+                // Number of pictures checked
                 if (imageLimit <= 10) {
                     if (imageCount > imageLimit) {
-                        return parseError(ERROR_CODES.TOO_MANY_IMAGES, `图片数量超过限制（最大 ${imageLimit} 张）`);
+                        return parseError(ERROR_CODES.TOO_MANY_IMAGES, `Number of pictures exceeding limit (maximum) ${imageLimit} Chang!)`);
                     }
                 } else {
-                    // imageLimit > 10：超过浏览器硬限制时忽略
+                    // imageLimit > 10: Ignore when exceeding the browser 's hard limit
                     if (imageCount > 10) {
                         continue;
                     }
                 }
 
-                // 处理 data URL
+                // Processing data URL
                 const url = item.image_url.url;
                 if (url.startsWith('data:image')) {
                     const imagePath = await saveBase64Image(url, tempDir);
@@ -291,16 +291,16 @@ async function parseImageRequest(messages, tempDir, imageLimit, modelId, isStrea
 
     prompt = prompt.trim();
 
-    // 图片策略校验
+    // Picture Policy Validation
     const hasImage = imagePaths.length > 0;
     const policy = modelId ? getImagePolicy(modelId) : IMAGE_POLICY.OPTIONAL;
 
     if (policy === IMAGE_POLICY.REQUIRED && !hasImage) {
-        return parseError(ERROR_CODES.IMAGE_REQUIRED, `模型 ${modelId} 需要参考图`);
+        return parseError(ERROR_CODES.IMAGE_REQUIRED, `model ${modelId} Reference Diagram Required`);
     }
 
     if (policy === IMAGE_POLICY.FORBIDDEN && hasImage) {
-        return parseError(ERROR_CODES.IMAGE_FORBIDDEN, `模型 ${modelId} 不支持图片输入`);
+        return parseError(ERROR_CODES.IMAGE_FORBIDDEN, `model ${modelId} Image input is not supported`);
     }
 
     return {
@@ -316,10 +316,10 @@ async function parseImageRequest(messages, tempDir, imageLimit, modelId, isStrea
 }
 
 /**
- * 保存 Base64 图片到临时文件
- * @param {string} dataUrl - data URL 格式的图片
- * @param {string} tempDir - 临时目录
- * @returns {Promise<string|null>} 保存的文件路径，失败返回 null
+ * Save Base64 Picture to Temporary File
+ * @param {string} dataUrl - data URL Pictures in Format
+ * @param {string} tempDir - temporary directory
+ * @returns {Promise<string|null>} Save file path, failed to return null
  */
 async function saveBase64Image(dataUrl, tempDir) {
     const matches = dataUrl.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
@@ -329,7 +329,7 @@ async function saveBase64Image(dataUrl, tempDir) {
 
     try {
         const buffer = Buffer.from(matches[2], 'base64');
-        // 压缩图片
+        // Compress Pictures
         const processedBuffer = await sharp(buffer)
             .jpeg({ quality: 90 })
             .toBuffer();

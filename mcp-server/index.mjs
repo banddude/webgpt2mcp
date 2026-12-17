@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * webgpt2mcp - ChatGPT Web to MCP Server
- * 将 WebAI2API 的 ChatGPT 网页端能力暴露为 MCP 工具
+ * Exposes the WebAI2API ChatGPT web capabilities as MCP tools
  * Explicit website commands. Every send returns acceptance and an exact URL.
  */
 
@@ -26,7 +26,7 @@ if (!API_KEY) {
 const SESSIONS_FILE = path.join(path.dirname(import.meta.url.replace('file://', '')), 'sessions.json');
 
 // ==========================================
-// 会话存储
+// Session Storage
 // ==========================================
 
 async function loadSessions() {
@@ -48,7 +48,7 @@ async function writeSessionRecord({ conversation_url, model, prompt, response_co
     if (!conversation_url) return;
     const store = await loadSessions();
     const existing = store.sessions.find(s => s.conversation_url === conversation_url);
-    // 限制单条消息存储长度，避免 sessions.json 膨胀
+    // Limit the length of a single message storage, avoid sessions.json Inflate.
     const maxLen = 4000;
     const msg = {
         role: 'user',
@@ -64,10 +64,10 @@ async function writeSessionRecord({ conversation_url, model, prompt, response_co
         existing.last_used = new Date().toISOString();
         existing.message_count = (existing.message_count || 0) + 1;
         if (topic) existing.topic = topic;
-        if (!existing.messages) existing.messages = []; // 兼容旧格式
+        if (!existing.messages) existing.messages = []; // Compatible with old format
         existing.messages.push(msg);
         if (response_content) existing.messages.push(assistantMsg);
-        // 清理旧格式字段
+        // Clear Old Format Fields
         delete existing.first_prompt;
         delete existing.last_response;
     } else {
@@ -90,7 +90,7 @@ async function recordSession(record) {
 }
 
 // ==========================================
-// API 调用
+// API call
 // ==========================================
 
 async function dispatchExactConversation({ conversation_url, prompt, timeout = 60000 }) {

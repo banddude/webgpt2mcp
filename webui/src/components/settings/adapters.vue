@@ -10,13 +10,13 @@ const drawerVisible = ref(false);
 const currentAdapter = ref(null);
 const currentConfig = reactive({});
 
-// 模型过滤配置
+// Model Filter Configuration
 const modelFilter = reactive({
     mode: 'blacklist',
     list: []
 });
 
-// 挂载时获取数据
+// Get data while mount
 onMounted(async () => {
     await Promise.all([
         settingsStore.fetchAdaptersMeta(),
@@ -24,10 +24,10 @@ onMounted(async () => {
     ]);
 });
 
-// 适配器列表
+// List of adapters
 const adapters = computed(() => settingsStore.adaptersMeta);
 
-// 检查模型是否启用
+// Check if the model is enabled
 const isModelEnabled = (modelId) => {
     const inList = modelFilter.list.includes(modelId);
     if (modelFilter.mode === 'whitelist') {
@@ -37,19 +37,19 @@ const isModelEnabled = (modelId) => {
     }
 };
 
-// 切换模型启用/禁用
+// Toggle Model Enabled/Disable
 const toggleModel = (modelId, enabled) => {
     const idx = modelFilter.list.indexOf(modelId);
 
     if (modelFilter.mode === 'whitelist') {
-        // 白名单模式：启用=加入列表，禁用=移出列表
+        // White List Mode: Enabled=Add List, Disable=Remove List
         if (enabled && idx === -1) {
             modelFilter.list.push(modelId);
         } else if (!enabled && idx !== -1) {
             modelFilter.list.splice(idx, 1);
         }
     } else {
-        // 黑名单模式：禁用=加入列表，启用=移出列表
+        // Blacklist mode: disabled=Add List, Enable=Remove List
         if (!enabled && idx === -1) {
             modelFilter.list.push(modelId);
         } else if (enabled && idx !== -1) {
@@ -58,7 +58,7 @@ const toggleModel = (modelId, enabled) => {
     }
 };
 
-// 切换模式时重置列表
+// Reset list when switching mode
 const onModeChange = (newMode) => {
     if (newMode !== modelFilter.mode) {
         modelFilter.mode = newMode;
@@ -66,16 +66,16 @@ const onModeChange = (newMode) => {
     }
 };
 
-// 打开抽屉进行编辑
+// Open the drawer for editing
 const handleEdit = (adapter) => {
     currentAdapter.value = adapter;
-    // 加载现有配置或默认值
+    // Loading existing configurations or defaults
     const existing = settingsStore.adapterConfig[adapter.id] || {};
 
-    // 重置当前配置表单
+    // Reset the current configuration form
     Object.keys(currentConfig).forEach(key => delete currentConfig[key]);
 
-    // 使用现有值或schema中的默认值初始化表单
+    // Use existing value or schema_Other Organiser
     if (adapter.configSchema) {
         adapter.configSchema.forEach(field => {
             if (existing[field.key] !== undefined) {
@@ -86,7 +86,7 @@ const handleEdit = (adapter) => {
         });
     }
 
-    // 初始化模型过滤配置
+    // Initializing Model Filter Configuration
     const filter = adapter.modelFilter || { mode: 'blacklist', list: [] };
     modelFilter.mode = filter.mode || 'blacklist';
     modelFilter.list = [...(filter.list || [])];
@@ -94,7 +94,7 @@ const handleEdit = (adapter) => {
     drawerVisible.value = true;
 };
 
-// 保存配置
+// Save Configuration
 const handleSave = async () => {
     if (!currentAdapter.value) return;
 
@@ -110,7 +110,7 @@ const handleSave = async () => {
 
     const success = await settingsStore.saveAdapterConfig(configToSave);
     if (success) {
-        // 更新本地缓存
+        // Update Local Cache
         const adapter = settingsStore.adaptersMeta.find(a => a.id === currentAdapter.value.id);
         if (adapter) {
             adapter.modelFilter = { mode: modelFilter.mode, list: [...modelFilter.list] };
@@ -122,9 +122,9 @@ const handleSave = async () => {
 
 <template>
     <a-layout style="background: transparent;">
-        <a-card title="适配器管理" :bordered="false">
+        <a-card title="Adapter Management" :bordered="false">
             <template #extra>
-                <a-button type="link" @click="settingsStore.fetchAdaptersMeta">刷新列表</a-button>
+                <a-button type="link" @click="settingsStore.fetchAdaptersMeta">Refresh List</a-button>
             </template>
 
             <a-list :grid="{ gutter: 16, xs: 1, sm: 2, md: 3, lg: 3, xl: 4, xxl: 4 }" :data-source="adapters">
@@ -147,31 +147,31 @@ const handleSave = async () => {
             </a-list>
         </a-card>
 
-        <!-- 配置抽屉 -->
-        <a-drawer v-if="currentAdapter" v-model:open="drawerVisible" :title="`配置适配器 - ${currentAdapter.id}`" width="500"
+        <!-- Configure drawers -->
+        <a-drawer v-if="currentAdapter" v-model:open="drawerVisible" :title="`Configure adapter - ${currentAdapter.id}`" width="500"
             placement="right">
-            <!-- 适配器描述 -->
+            <!-- Adapter Description -->
             <div v-if="currentAdapter.description"
                 style="margin-bottom: 16px; padding: 12px; background: #f5f5f5; border-radius: 6px; color: #666; font-size: 13px; line-height: 1.6;">
                 {{ currentAdapter.description }}
             </div>
 
-            <!-- 模型管理折叠面板 -->
+            <!-- Model Management Collapse Panel -->
             <a-collapse v-if="currentAdapter.models && currentAdapter.models.length > 0" style="margin-bottom: 16px;">
-                <a-collapse-panel key="models" header="模型管理">
-                    <!-- 模式选择 -->
+                <a-collapse-panel key="models" header="Model management">
+                    <!-- Mode Selection -->
                     <div style="margin-bottom: 12px;">
-                        <span style="margin-right: 12px; color: #666;">过滤模式:</span>
+                        <span style="margin-right: 12px; color: #666;">Filter Mode:</span>
                         <a-radio-group :value="modelFilter.mode" @change="e => onModeChange(e.target.value)">
-                            <a-radio value="blacklist">黑名单</a-radio>
-                            <a-radio value="whitelist">白名单</a-radio>
+                            <a-radio value="blacklist">Blacklist.</a-radio>
+                            <a-radio value="whitelist">White list.</a-radio>
                         </a-radio-group>
                     </div>
                     <div style="font-size: 12px; color: #999; margin-bottom: 12px;">
-                        {{ modelFilter.mode === 'blacklist' ? '关闭的模型将被禁用，其他模型可用' : '仅开启的模型可用，其他模型禁用' }}
+                        {{ modelFilter.mode === 'blacklist'? 'Closed models will be disabled and other models will be available': 'Only open models are available, other models are disabled' }}
                     </div>
 
-                    <!-- 模型列表 -->
+                    <!-- model list -->
                     <div style="max-height: 300px; overflow-y: auto;">
                         <div v-for="modelId in currentAdapter.models" :key="modelId"
                             style="display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f0f0f0;">
@@ -183,28 +183,28 @@ const handleSave = async () => {
                 </a-collapse-panel>
             </a-collapse>
 
-            <!-- 其他配置项 -->
+            <!-- Other Profiles -->
             <div v-if="!currentAdapter.configSchema || currentAdapter.configSchema.length === 0">
-                <a-empty v-if="!currentAdapter.models || currentAdapter.models.length === 0" description="该适配器没有可配置项" />
+                <a-empty v-if="!currentAdapter.models || currentAdapter.models.length === 0" description="There are no configurations for the adapter" />
             </div>
 
             <a-form layout="vertical" v-if="currentAdapter.configSchema && currentAdapter.configSchema.length > 0">
                 <template v-for="field in currentAdapter.configSchema" :key="field.key">
                     <a-form-item :label="field.label" :required="field.required">
-                        <!-- 字符串输入 -->
+                        <!-- String Input -->
                         <a-input v-if="field.type === 'string'" v-model:value="currentConfig[field.key]"
                             :placeholder="field.placeholder" />
 
-                        <!-- 数字输入 -->
+                        <!-- Digital input -->
                         <a-input-number v-if="field.type === 'number'" v-model:value="currentConfig[field.key]"
                             :min="field.min" :max="field.max" style="width: 100%;" />
 
-                        <!-- 布尔开关 -->
+                        <!-- Boolean Switch -->
                         <div v-if="field.type === 'boolean'">
                             <a-switch v-model:checked="currentConfig[field.key]" />
                         </div>
 
-                        <!-- 下拉选择 -->
+                        <!-- Drop-down selection -->
                         <a-select v-if="field.type === 'select'" v-model:value="currentConfig[field.key]"
                             :options="field.options" />
 
@@ -217,8 +217,8 @@ const handleSave = async () => {
 
             <template #footer>
                 <div style="text-align: right;">
-                    <a-button style="margin-right: 8px" @click="drawerVisible = false">取消</a-button>
-                    <a-button type="primary" @click="handleSave">保存配置</a-button>
+                    <a-button style="margin-right: 8px" @click="drawerVisible = false">Cancel</a-button>
+                    <a-button type="primary" @click="handleSave">Save Configuration</a-button>
                 </div>
             </template>
         </a-drawer>

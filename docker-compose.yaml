@@ -7,6 +7,6 @@ services:
     ports:
       - "3000:3000"  # API + WebUI
     volumes:
-      - ./data:/app/data  # 数据和配置持久化，config.yaml 会自动生成到此目录
+      - ./data:/app/data  # Data and configuration persist here; config.yaml is generated in this directory automatically
     shm_size: '2gb'
     init: true

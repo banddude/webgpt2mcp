@@ -10,6 +10,8 @@ triggers:
   - "gpt生成"
   - "ask gpt"
   - "让gpt"
+  - "gpt optimize"
+  - "gpt generate"
 tags:
   - chatgpt
   - github-connector

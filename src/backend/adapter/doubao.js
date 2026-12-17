@@ -1,5 +1,5 @@
 /**
- * @fileoverview 豆包 (Doubao) 图片生成适配器
+ * @fileoverview Doubao. (Doubao) Picture Generation Adapter
  */
 
 import {
@@ -16,37 +16,37 @@ import {
 } from '../utils/index.js';
 import { logger } from '../../utils/logger.js';
 
-// --- 配置常量 ---
+// --- Configure Constant ---
 const TARGET_URL = 'https://www.doubao.com/chat/';
 
 /**
- * 执行图片生成任务
- * @param {object} context - 浏览器上下文 { page, config }
- * @param {string} prompt - 提示词
- * @param {string[]} imgPaths - 图片路径数组
- * @param {string} [modelId] - 模型 ID
- * @param {object} [meta={}] - 日志元数据
+ * Execute the image generation task
+ * @param {object} context - Browser Context { page, config }
+ * @param {string} prompt - prompt
+ * @param {string[]} imgPaths - Picture path array
+ * @param {string} [modelId] - model ID
+ * @param {object} [meta={}] - log metadata
  * @returns {Promise<{image?: string, error?: string}>}
  */
 async function generate(context, prompt, imgPaths, modelId, meta = {}) {
     const { page, config } = context;
 
-    // 获取模型配置
+    // Get Model Configuration
     const modelConfig = manifest.models.find(m => m.id === modelId) || manifest.models[0];
     const { codeName } = modelConfig;
 
     try {
-        logger.info('适配器', '开启新会话...', meta);
+        logger.info('adapter', 'Open New Session...', meta);
         await gotoWithCheck(page, TARGET_URL);
 
-        // 1. 点击进入图片生成模式
-        logger.debug('适配器', '进入图片生成模式...', meta);
+        // 1. Click to enter image generation mode
+        logger.debug('adapter', 'Enter image generation mode...', meta);
         const skillBtn = page.locator('button[data-skill-id="skill_bar_button_3"]');
         await skillBtn.waitFor({ state: 'visible', timeout: 30000 });
         await safeClick(page, skillBtn, { bias: 'button' });
 
-        // 2. 选择模型
-        logger.debug('适配器', `选择模型: ${codeName}...`, meta);
+        // 2. Select Model
+        logger.debug('adapter', `Select Model: ${codeName}...`, meta);
         const modelBtn = page.locator('button').filter({ hasText: /Seedream/i }).first();
         await modelBtn.waitFor({ state: 'visible', timeout: 10000 });
         await safeClick(page, modelBtn, { bias: 'button' });
@@ -56,11 +56,11 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
         await modelOption.waitFor({ state: 'visible', timeout: 5000 });
         await safeClick(page, modelOption, { bias: 'button' });
 
-        // 3. 上传参考图片 (如果有)
+        // 3. Upload reference pictures (If there is one...)
         if (imgPaths && imgPaths.length > 0) {
-            logger.info('适配器', `开始上传 ${imgPaths.length} 张图片...`, meta);
+            logger.info('adapter', `Start Uploading ${imgPaths.length} images...`, meta);
 
-            // 预先拦截 ApplyImageUpload 响应，动态收集实际上传路径
+            // Advance interception ApplyImageUpload Responsive, dynamic collection actually transmitting paths
             const expectedUploadPaths = new Set();
             const applyUploadHandler = async (response) => {
                 try {
@@ -70,9 +70,9 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
                     const storeUri = json.Result?.UploadAddress?.StoreInfos?.[0]?.StoreUri;
                     if (storeUri) {
                         expectedUploadPaths.add(storeUri);
-                        logger.debug('适配器', `已获取上传路径: ${storeUri}`, meta);
+                        logger.debug('adapter', `Retrieved upload path: ${storeUri}`, meta);
                     }
-                } catch { /* 忽略解析错误 */ }
+                } catch { /* Ignore parsing error */ }
             };
             page.on('response', applyUploadHandler);
 
@@ -94,16 +94,16 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
                 page.off('response', applyUploadHandler);
             }
 
-            logger.info('适配器', '图片上传完成', meta);
+            logger.info('adapter', 'Image upload complete', meta);
         }
 
-        // 4. 填写提示词
+        // 4. Fill in hints
         const inputLocator = page.locator('#input-engine-container div[role="textbox"]');
         await waitForInput(page, inputLocator, { click: true });
         await humanType(page, inputLocator, prompt);
 
-        // 5. 设置 SSE 监听
-        logger.debug('适配器', '启动 SSE 监听...', meta);
+        // 5. settings SSE listen
+        logger.debug('adapter', 'start SSE listen...', meta);
 
         let imageUrl = null;
         let isResolved = false;
@@ -112,7 +112,7 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
             const timeout = setTimeout(() => {
                 if (!isResolved) {
                     isResolved = true;
-                    reject(new Error('API_TIMEOUT: 响应超时 (180秒)'));
+                    reject(new Error('API_TIMEOUT: Response timeout (180 sec)'));
                 }
             }, 180000);
 
@@ -138,58 +138,58 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
                         }
                     }
                 } catch (e) {
-                    // 忽略解析错误
+                    // Ignore parsing error
                 }
             };
 
             page.on('response', handleResponse);
         });
 
-        // 6. 点击发送
+        // 6. Click Send
         const sendBtn = page.locator('button#flow-end-msg-send');
         await sendBtn.waitFor({ state: 'visible', timeout: 10000 });
-        logger.info('适配器', '点击发送...', meta);
+        logger.info('adapter', 'Click Send...', meta);
         await safeClick(page, sendBtn, { bias: 'button' });
 
-        // 7. 等待响应
-        logger.info('适配器', '等待图片生成...', meta);
+        // 7. Waiting for a response
+        logger.info('adapter', 'Waiting for pictures to be generated...', meta);
         await resultPromise;
 
         if (!imageUrl) {
-            return { error: '未能从响应中提取图片链接' };
+            return { error: 'Unable to extract photo links from response' };
         }
 
-        logger.info('适配器', '已获取图片链接，开始下载...', meta);
+        logger.info('adapter', 'Getting a photo link to start downloading...', meta);
 
-        // 8. 下载图片
+        // 8. Download Pictures
         const imgDlCfg = config?.backend?.pool?.failover || {};
         const downloadResult = await useContextDownload(imageUrl, page, {
             retries: imgDlCfg.imgDlRetry ? (imgDlCfg.imgDlRetryMaxRetries || 2) : 0
         });
         if (downloadResult.error) {
-            logger.error('适配器', downloadResult.error, meta);
+            logger.error('adapter', downloadResult.error, meta);
             return downloadResult;
         }
 
-        logger.info('适配器', '图片生成完成', meta);
+        logger.info('adapter', 'Picture generation complete', meta);
         return { image: downloadResult.image };
 
     } catch (err) {
         const pageError = normalizePageError(err, meta);
         if (pageError) return pageError;
 
-        logger.error('适配器', '生成任务失败', { ...meta, error: err.message });
-        return { error: `生成任务失败: ${err.message}` };
+        logger.error('adapter', 'task generation failed', {...meta, error: err.message });
+        return { error: `task generation failed: ${err.message}` };
     } finally { }
 }
 
 /**
- * 解析 SSE 响应，提取图片链接
- * SSE 格式: data: {"event_data": "<json_string>", "event_type": 2001}
- * event_data 解析后: {"message": {"content_type": 2074, "content": "<json_string>"}}
- * content 解析后: {"creations": [{"image": {"image_ori_raw": {"url": "..."}}}]}
- * @param {string} body - SSE 响应体
- * @returns {string|null} 图片 URL
+ * parse SSE Response, extract photo links
+ * SSE format: data: {"event_data": "<json_string>", "event_type": 2001}
+ * event_data After parsing: {"message": {"content_type": 2074, "content": "<json_string>"}}
+ * content After parsing: {"creations": [{"image": {"image_ori_raw": {"url": "..."}}}]}
+ * @param {string} body - SSE Response
+ * @returns {string|null} image URL
  */
 function parseSSEForImage(body) {
     const lines = body.split('\n');
@@ -204,7 +204,7 @@ function parseSSEForImage(body) {
         try {
             const data = JSON.parse(dataStr);
 
-            // 新格式: event_data 嵌套结构
+            // New Format: event_data Embedded Structure
             if (data.event_data) {
                 const eventData = typeof data.event_data === 'string'
                     ? JSON.parse(data.event_data) : data.event_data;
@@ -218,11 +218,11 @@ function parseSSEForImage(body) {
                 continue;
             }
 
-            // 旧格式: patch_op 扁平结构 (兼容)
+            // Old Format: patch_op flat structure (Compatibility)
             const url = extractRawImage(data);
             if (url) return url;
         } catch (e) {
-            // JSON 解析失败，跳过
+            // JSON Parsing failed, skipping
         }
     }
 
@@ -230,17 +230,17 @@ function parseSSEForImage(body) {
 }
 
 /**
- * 从 SSE 消息数据中提取原图 Raw 链接
- * 支持两种格式:
- * - patch_op 格式: {patch_op: [{patch_value: {content_block: [{block_type: 2074, content: {creation_block: {creations: [...]}}}]}}]}
- * - creations 格式: {creations: [{image: {image_ori_raw: {url: "..."}}}]}
- * @param {Object} sseData - 解析后的 data JSON 对象
- * @returns {string|null} - 返回图片 URL 或 null
+ * from SSE Extract original figure from message data Raw Link
+ * Support both formats:
+ * - patch_op format: {patch_op: [{patch_value: {content_block: [{block_type: 2074, content: {creation_block: {creations: [...]}}}]}}]}
+ * - creations format: {creations: [{image: {image_ori_raw: {url: "..."}}}]}
+ * @param {Object} sseData - After parsing data JSON Object
+ * @returns {string|null} - Return pictures URL or null
  */
 function extractRawImage(sseData) {
     if (!sseData) return null;
 
-    // 格式 1: patch_op 结构
+    // format 1: patch_op Structure
     if (Array.isArray(sseData.patch_op)) {
         for (const op of sseData.patch_op) {
             const contentBlocks = op.patch_value?.content_block;
@@ -256,7 +256,7 @@ function extractRawImage(sseData) {
         }
     }
 
-    // 格式 2: creations 直接结构
+    // format 2: creations Direct structure
     if (Array.isArray(sseData.creations)) {
         for (const creation of sseData.creations) {
             const rawUrl = creation.image?.image_ori_raw?.url;
@@ -268,12 +268,12 @@ function extractRawImage(sseData) {
 }
 
 /**
- * 适配器 manifest
+ * adapter manifest
  */
 export const manifest = {
     id: 'doubao',
-    displayName: '豆包 (图片生成)',
-    description: '使用字节跳动豆包生成图片，支持多种模型和参考图片上传。需要已登录的豆包账户。',
+    displayName: 'Doubao. (image generation)',
+    description: 'Generate pictures using ByteDance Doubao to support the uploading of models and reference pictures. Login is required for Doubao accounts.',
 
     getTargetUrl(config, workerConfig) {
         return TARGET_URL;

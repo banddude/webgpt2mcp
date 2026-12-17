@@ -1,10 +1,10 @@
 /**
- * @fileoverview 配置加载模块
- * @description 负责读取/解析 `config.yaml`，并提供 API Key 生成能力（供脚本使用）。
+ * @fileoverview Configure Load Modules
+ * @description Read./parse `config.yaml`, And provide API Key Generating capacity (for scripts)).
  *
- * 约定：
- * - 该模块只负责"读取 + 校验 + 默认值补全"，不负责创建/写入配置文件。
- * - 初始化/拷贝配置请使用 `config.example.yaml` + `scripts/config-init.js`。
+ * A promise.:
+ * - The module is only responsible"Read + Verify + Default Completion", Not responsible for creating/Writing Profile.
+ * - initialization/Copy configurations please use `config.example.yaml` + `scripts/config-init.js`. 
  */
 
 import fs from 'fs';
@@ -13,58 +13,58 @@ import yaml from 'yaml';
 
 import { logger } from '../utils/logger.js';
 
-// --- 配置文件路径常量 ---
+// --- Profile path constant ---
 const DATA_DIR = path.join(process.cwd(), 'data');
 const DATA_CONFIG_PATH = path.join(DATA_DIR, 'config.yaml');
 const ROOT_CONFIG_PATH = path.join(process.cwd(), 'config.yaml');
 const EXAMPLE_CONFIG_PATH = path.join(process.cwd(), 'config.example.yaml');
 
-// 模块级缓存：确保配置只从磁盘读取一次
+// Module level cache: ensure that configuration is read only once from disk
 let cachedConfig = null;
-// 实际使用的配置文件路径
+// The profile path actually used
 let activeConfigPath = null;
 
 /**
- * 解析配置文件路径（优先级：data/config.yaml > config.yaml > 从 config.example.yaml 复制）
- * 自动迁移：如果只有根目录 config.yaml，会自动移动到 data/config.yaml
- * @returns {string} 配置文件路径
+ * Parsing Profile Path (Priority):data/config.yaml > config.yaml > from config.example.yaml Copy)
+ * Automatic migration: if only root directories config.yaml, It moves automatically to data/config.yaml
+ * @returns {string} Profile Path
  */
 function resolveConfigPath() {
-    // 1. 优先使用 data/config.yaml
+    // 1. Use Priority data/config.yaml
     if (fs.existsSync(DATA_CONFIG_PATH)) {
         return DATA_CONFIG_PATH;
     }
 
-    // 2. 根目录有 config.yaml，自动迁移到 data/config.yaml
+    // 2. Root directory has config.yaml, Automation To data/config.yaml
     if (fs.existsSync(ROOT_CONFIG_PATH)) {
-        // 确保 data 目录存在
+        // Ensure data Directory Exists
         if (!fs.existsSync(DATA_DIR)) {
             fs.mkdirSync(DATA_DIR, { recursive: true });
         }
-        // 移动文件到 data 目录
+        // Move File To data Contents
         fs.renameSync(ROOT_CONFIG_PATH, DATA_CONFIG_PATH);
-        logger.info('配置器', `已将 ${ROOT_CONFIG_PATH} 迁移到 ${DATA_CONFIG_PATH}`);
+        logger.info('Configurer', `Already. ${ROOT_CONFIG_PATH} Move To ${DATA_CONFIG_PATH}`);
         return DATA_CONFIG_PATH;
     }
 
-    // 3. 两个都没有，从 config.example.yaml 复制到 data/config.yaml
+    // 3. No, neither of them. config.example.yaml Copy to data/config.yaml
     if (fs.existsSync(EXAMPLE_CONFIG_PATH)) {
-        // 确保 data 目录存在
+        // Ensure data Directory Exists
         if (!fs.existsSync(DATA_DIR)) {
             fs.mkdirSync(DATA_DIR, { recursive: true });
         }
         fs.copyFileSync(EXAMPLE_CONFIG_PATH, DATA_CONFIG_PATH);
-        logger.info('配置器', `已从 ${EXAMPLE_CONFIG_PATH} 复制配置到 ${DATA_CONFIG_PATH}`);
+        logger.info('Configurer', `From ${EXAMPLE_CONFIG_PATH} Copy Configuration To ${DATA_CONFIG_PATH}`);
         return DATA_CONFIG_PATH;
     }
 
-    // 4. 都没有，返回 data/config.yaml 路径（后续会抛出错误）
+    // 4. Nothing. Come back. data/config.yaml Path (follow-up throws errors))
     return DATA_CONFIG_PATH;
 }
 
 /**
- * 获取当前使用的配置文件路径
- * @returns {string} 配置文件路径
+ * Path to the currently used profile
+ * @returns {string} Profile Path
  */
 export function getConfigPath() {
     if (!activeConfigPath) {
@@ -74,9 +74,9 @@ export function getConfigPath() {
 }
 
 /**
- * 解析用户数据目录路径
- * @param {string|undefined} userDataMark - 用户数据标记
- * @returns {string} 完整的用户数据目录路径
+ * Parse User Data Directory Path
+ * @param {string|undefined} userDataMark - User Data Tags
+ * @returns {string} Full User Data Directory Path
  */
 function resolveUserDataDir(userDataMark) {
     const baseDir = path.join(process.cwd(), 'data');
@@ -87,21 +87,21 @@ function resolveUserDataDir(userDataMark) {
 }
 
 /**
- * 解析代理配置（Instance 级优先于全局）
- * @param {object|undefined} globalProxy - 全局代理配置
- * @param {object|undefined} instanceProxy - Instance 级代理配置
- * @returns {object|null} 最终代理配置，null 表示直连
+ * Parsing Proxy Configuration (Instance Level over Global)
+ * @param {object|undefined} globalProxy - Global proxy configuration
+ * @param {object|undefined} instanceProxy - Instance Tier-Agent Configuration
+ * @returns {object|null} Final Proxy Configuration,null It means the straight company.
  */
 function resolveProxyConfig(globalProxy, instanceProxy) {
-    // Instance 级显式禁用代理 -> 直连
+    // Instance Disable Cascular Proxy -> Straight Company
     if (instanceProxy && instanceProxy.enable === false) {
         return null;
     }
-    // Instance 级有配置且启用 -> 使用 Instance 配置
+    // Instance Levels configured and enabled -> use Instance configuration
     if (instanceProxy && instanceProxy.enable === true) {
         return instanceProxy;
     }
-    // 回退到全局配置
+    // Back to Global Configuration
     if (globalProxy && globalProxy.enable === true) {
         return globalProxy;
     }
@@ -109,47 +109,47 @@ function resolveProxyConfig(globalProxy, instanceProxy) {
 }
 
 /**
- * 校验 Instance 配置
- * @param {object} instance - Instance 配置
- * @param {number} index - Instance 索引
+ * Verify Instance configuration
+ * @param {object} instance - Instance configuration
+ * @param {number} index - Instance Index
  */
 function validateInstance(instance, index) {
     if (!instance.name) {
-        throw new Error(`instances[${index}] 缺少必需字段: name`);
+        throw new Error(`instances[${index}] Required Fields Missing: name`);
     }
     if (!instance.workers || !Array.isArray(instance.workers) || instance.workers.length === 0) {
-        throw new Error(`instances[${index}] (${instance.name}) 缺少有效的 workers 数组`);
+        throw new Error(`instances[${index}] (${instance.name}) Lack of effectiveness workers array`);
     }
 }
 
 /**
- * 校验 Worker 配置
- * @param {object} worker - Worker 配置
- * @param {string} instanceName - 所属 Instance 名称
- * @param {number} index - Worker 索引
+ * Verify Worker configuration
+ * @param {object} worker - Worker configuration
+ * @param {string} instanceName - belong to Instance name
+ * @param {number} index - Worker Index
  */
 function validateWorker(worker, instanceName, index) {
     if (!worker.name) {
-        throw new Error(`instances[${instanceName}].workers[${index}] 缺少必需字段: name`);
+        throw new Error(`instances[${instanceName}].workers[${index}] Required Fields Missing: name`);
     }
     if (!worker.type) {
-        throw new Error(`instances[${instanceName}].workers[${index}] (${worker.name}) 缺少必需字段: type`);
+        throw new Error(`instances[${instanceName}].workers[${index}] (${worker.name}) Required Fields Missing: type`);
     }
-    // 移除对 type 的硬编码校验，允许动态加载新适配器
+    // Remove Right type Hard-coding check to allow dynamic loading of new adapters
     // if (!VALID_ADAPTER_TYPES.includes(worker.type)) { ... }
 
     if (worker.type === 'merge') {
         if (!worker.mergeTypes || !Array.isArray(worker.mergeTypes) || worker.mergeTypes.length === 0) {
-            throw new Error(`Worker "${worker.name}" 类型为 merge，但缺少有效的 mergeTypes 数组`);
+            throw new Error(`Worker "${worker.name}" Type is merge, But it's not working. mergeTypes array`);
         }
     }
 }
 
 /**
- * 展开 instances 配置为扁平化的 workers 数组
- * @param {object[]} instances - instances 配置数组
- * @param {object} globalProxy - 全局代理配置
- * @returns {object[]} 扁平化的 worker 配置数组
+ * Expand instances Configure to flatten workers array
+ * @param {object[]} instances - instances Configure arrays
+ * @param {object} globalProxy - Global proxy configuration
+ * @returns {object[]} It's flatten. worker Configure arrays
  */
 function flattenInstancesToWorkers(instances, globalProxy) {
     const workers = [];
@@ -159,7 +159,7 @@ function flattenInstancesToWorkers(instances, globalProxy) {
         const instance = instances[i];
         validateInstance(instance, i);
 
-        // 解析 Instance 级配置
+        // parse Instance Level Configuration
         const userDataDir = resolveUserDataDir(instance.userDataMark);
         const resolvedProxy = resolveProxyConfig(globalProxy, instance.proxy);
 
@@ -167,21 +167,21 @@ function flattenInstancesToWorkers(instances, globalProxy) {
             const worker = instance.workers[j];
             validateWorker(worker, instance.name, j);
 
-            // 检查 Worker 名称全局唯一性
+            // check Worker Name Global Unique
             if (workerNames.has(worker.name)) {
-                throw new Error(`Worker 名称 "${worker.name}" 重复。Worker 名称必须全局唯一。`);
+                throw new Error(`Worker name "${worker.name}" Repeat.Worker The name must be the only one in the world..`);
             }
             workerNames.add(worker.name);
 
-            // 构建扁平化的 Worker 配置
+            // Built flat. Worker configuration
             workers.push({
-                // Worker 自身属性
+                // Worker Auto Properties
                 name: worker.name,
                 type: worker.type,
                 mergeTypes: worker.mergeTypes || [],
                 mergeMonitor: worker.mergeMonitor || null,
 
-                // 从 Instance 继承的属性
+                // from Instance Properties of succession
                 instanceName: instance.name,
                 userDataMark: instance.userDataMark || null,
                 userDataDir,
@@ -194,106 +194,106 @@ function flattenInstancesToWorkers(instances, globalProxy) {
 }
 
 /**
- * 加载并校验配置（只读）
- * @returns {object} 配置对象
+ * Load and verify configuration (read-only))
+ * @returns {object} Configure Object
  */
 export function loadConfig() {
-    // 如果已有缓存，直接返回
+    // If you have a cache, go straight back.
     if (cachedConfig) return cachedConfig;
 
-    // 解析配置文件路径（带优先级和自动复制逻辑）
+    // Parsing profile path (with priority and automatic copying logic))
     const configPath = getConfigPath();
 
     if (!fs.existsSync(configPath)) {
-        throw new Error(`未找到配置文件: ${configPath}。请确保 data/config.yaml、config.yaml 或 config.example.yaml 存在。`);
+        throw new Error(`Profile not found: ${configPath}. Make sure. data/config.yaml, config.yaml or config.example.yaml Existence.`);
     }
 
     const configFile = fs.readFileSync(configPath, 'utf8');
     let config = yaml.parse(configFile);
     if (!config || typeof config !== 'object') {
-        throw new Error(`配置文件解析失败: ${configPath}`);
+        throw new Error(`Profile parsing failed: ${configPath}`);
     }
 
-    // Docker 路径兼容处理
+    // Docker Path Compatibility Process
     if ((!config.browser?.path || !fs.existsSync(config.browser.path)) &&
         fs.existsSync('/app/camoufox/camoufox')) {
-        logger.info('配置器', '检测到容器环境，自动修正浏览器路径为 /app/camoufox/camoufox');
+        logger.info('Configurer', 'The container environment is detected, the browser path is automatically corrected to /app/camoufox/camoufox');
         if (!config.browser) config.browser = {};
         config.browser.path = '/app/camoufox/camoufox';
     }
 
-    // 基础配置校验
+    // Basic Configuration Validation
     if (!config.server || !config.server.port) {
-        throw new Error('配置文件缺少必需字段: server.port');
+        throw new Error('Profile missing required fields: server.port');
     }
-    // 端口类型和范围校验
+    // Port Type and Scope Validation
     const port = config.server.port;
     if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) {
-        throw new Error(`server.port 必须是 1-65535 范围内的整数，当前值: ${port}`);
+        throw new Error(`server.port It must be. 1-65535 Integer within range, current value: ${port}`);
     }
-    // Auth Token 校验：允许留空，但输出安全警告
+    // Auth Token Validation: Leave empty, but output security warning
     if (!config.server.auth) {
-        logger.warn('配置器', 'server.auth 未配置！API 和 WebUI 将无需认证即可访问！');
-        logger.warn('配置器', '请勿在公网环境中留空 auth，建议使用 npm run genkey 生成密钥');
+        logger.warn('Configurer', 'server.auth Unconfigured!API and WebUI Access will not require authentication!');
+        logger.warn('Configurer', 'Don\'t leave space in the network environment. auth, Suggested use npm run genkey Generate Keys');
     } else if (config.server.auth === 'sk-change-me-to-your-secure-key') {
-        logger.warn('配置器', '检测到默认密钥！请勿在公网环境中使用默认密钥');
+        logger.warn('Configurer', 'Default key detected. Do not use default key in the public network environment');
     } else if (typeof config.server.auth !== 'string' || config.server.auth.length < 10) {
-        logger.warn('配置器', 'server.auth 长度少于 10 个字符，安全性较低，建议使用 npm run genkey 生成密钥');
+        logger.warn('Configurer', 'server.auth Length less than 10 Characters, less secure, recommended npm run genkey Generate Keys');
     }
 
-    // 设置 browser 配置默认值
+    // settings browser Configure Defaults
     if (!config.browser) config.browser = {};
     if (config.browser.humanizeCursor === undefined) {
         config.browser.humanizeCursor = true;
     }
 
-    // 设置 Pool 配置默认值
+    // settings Pool Configure Defaults
     if (!config.backend) config.backend = {};
     if (!config.backend.pool) config.backend.pool = {};
 
-    // 校验 instances 配置
+    // Verify instances configuration
     if (!config.backend.pool.instances || !Array.isArray(config.backend.pool.instances)) {
-        throw new Error('配置文件缺少必需字段: backend.pool.instances');
+        throw new Error('Profile missing required fields: backend.pool.instances');
     }
     if (config.backend.pool.instances.length === 0) {
-        throw new Error('backend.pool.instances 不能为空数组');
+        throw new Error('backend.pool.instances Could not close temporary folder:%s');
     }
 
-    // 展开 instances 为扁平化的 workers 数组
+    // Expand instances It's flatten. workers array
     config.backend.pool.workers = flattenInstancesToWorkers(
         config.backend.pool.instances,
         config.browser?.proxy
     );
 
-    // 初始化 adapter 配置容器
+    // initialization adapter Configure Containers
     if (!config.backend.adapter) {
         config.backend.adapter = {};
     }
 
-    // 校验 gemini_biz 配置（如果有 Worker 使用）
+    // Verify gemini_biz Configure (if any) Worker use)
     const hasGeminiBizWorker = config.backend.pool.workers.some(
         w => w.type === 'gemini_biz' || (w.type === 'merge' && w.mergeTypes?.includes('gemini_biz'))
     );
     if (hasGeminiBizWorker && !config.backend.adapter.gemini_biz?.entryUrl) {
-        throw new Error('存在 gemini_biz 类型的 Worker，但 backend.adapter.gemini_biz.entryUrl 未配置');
+        throw new Error('Existence gemini_biz Type Worker, But... backend.adapter.gemini_biz.entryUrl Unconfigured');
     }
 
-    // 设置日志级别
+    // Set Log Level
     if (config.logLevel) {
         logger.setLevel(config.logLevel);
     }
 
-    // 日志输出
-    logger.debug('配置器', `已加载配置文件: ${configPath}`);
-    logger.debug('配置器', `Instances: ${config.backend.pool.instances.length}, Workers: ${config.backend.pool.workers.length}`);
+    // Log Output
+    logger.debug('Configurer', `Loaded profile: ${configPath}`);
+    logger.debug('Configurer', `Instances: ${config.backend.pool.instances.length}, Workers: ${config.backend.pool.workers.length}`);
 
-    // 缓存配置
+    // Cache Configuration
     cachedConfig = config;
     return config;
 }
 
-// 导出辅助函数供其他模块使用
+// Exporting support functions for other modules
 export { resolveUserDataDir, resolveProxyConfig };
 
-// 默认导出为函数
+// Default Export to Function
 export default loadConfig;

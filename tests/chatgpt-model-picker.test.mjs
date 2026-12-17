@@ -68,5 +68,5 @@ test('selectModel waits for the late-rendering button and logs picker state', ()
     assert.match(adapter, /CHATGPT_MODEL_BUTTON_NAME_RE/);
     assert.match(adapter, /Date\.now\(\) \+ 15000/);
     assert.match(adapter, /isInstantModelPickerState\(state\)/);
-    assert.doesNotMatch(adapter, /使用默认模型/);
+    assert.doesNotMatch(adapter, /使用默认模型|use (the )?default model/i); // Chinese kept: guards against the old fallback text returning
 });

@@ -1,5 +1,5 @@
 /**
- * @fileoverview NanoBananaFree 图片生成适配器
+ * @fileoverview NanoBananaFree Picture Generation Adapter
  */
 
 import {
@@ -17,18 +17,18 @@ import {
 } from '../utils/index.js';
 import { logger } from '../../utils/logger.js';
 
-// --- 配置常量 ---
+// --- Configure Constant ---
 const TARGET_URL = 'https://nanobananafree.ai/';
 
 
 /**
- * 执行生图任务
- * @param {object} context - 浏览器上下文 { page, client }
- * @param {string} prompt - 提示词
- * @param {string[]} imgPaths - 图片路径数组 (仅取第一张)
- * @param {string} [modelId] - 指定的模型 ID (可选，目前未使用)
- * @param {object} [meta={}] - 日志元数据
- * @returns {Promise<{image?: string, text?: string, error?: string}>} 生成结果
+ * I'm on a biograph assignment.
+ * @param {object} context - Browser Context { page, client }
+ * @param {string} prompt - prompt
+ * @param {string[]} imgPaths - Picture path array (Take the first one only)
+ * @param {string} [modelId] - Specified model ID (Optional, not currently used)
+ * @param {object} [meta={}] - log metadata
+ * @returns {Promise<{image?: string, text?: string, error?: string}>} Generate Results
  */
 async function generate(context, prompt, imgPaths, modelId, meta = {}) {
     const { page, config } = context;
@@ -36,31 +36,31 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
     const textareaSelector = 'textarea';
 
     try {
-        logger.info('适配器', '开启新会话', meta);
+        logger.info('adapter', 'Open New Session', meta);
         await gotoWithCheck(page, TARGET_URL);
 
-        // 1. 等待输入框加载
+        // 1. Waiting for input box to load
         await waitForInput(page, textareaSelector, { click: false });
         //await sleep(1500, 2500);
 
-        // 2. 上传图片 (仅取第一张)
+        // 2. Upload pictures (Take the first one only)
         if (imgPaths && imgPaths.length > 0) {
-            logger.info('适配器', `开始上传 ${imgPaths.length} 张图片`, meta);
+            logger.info('adapter', `Start Uploading ${imgPaths.length} images`, meta);
             const singleImage = [imgPaths[0]];
             if (imgPaths.length > 1) {
-                logger.warn('适配器', `此后端仅支持1张图片, 已丢弃 ${imgPaths.length - 1} 张`, meta);
+                logger.warn('adapter', `Backend only supports 1 images, Discarded ${imgPaths.length - 1} Chang!`, meta);
             }
             await pasteImages(page, textareaSelector, singleImage, {}, meta);
-            logger.info('适配器', '图片上传完成', meta);
+            logger.info('adapter', 'Image upload complete', meta);
         }
 
-        // 3. 输入提示词
-        logger.info('适配器', '输入提示词...', meta);
+        // 3. enter prompt
+        logger.info('adapter', 'enter prompt...', meta);
         await safeClick(page, textareaSelector, { bias: 'input' });
         await humanType(page, textareaSelector, prompt);
 
-        // 4. 先启动 API 监听
-        logger.debug('适配器', '启动 API 监听...', meta);
+        // 4. Start first. API listen
+        logger.debug('adapter', 'start API listen...', meta);
         const responsePromise = waitApiResponse(page, {
             urlMatch: 'v1/generateContent',
             method: 'POST',
@@ -68,88 +68,88 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
             meta
         });
 
-        // 5. 发送提示词
-        logger.info('适配器', '发送提示词...', meta);
+        // 5. send prompt
+        logger.info('adapter', 'send prompt...', meta);
         await safeClick(page, 'div[class*="_sendButton_"]', { bias: 'button' });
 
-        logger.info('适配器', '等待生成结果...', meta);
+        logger.info('adapter', 'Waiting for the results to be generated...', meta);
 
-        // 6. 等待 API 响应
+        // 6. waiting API response
         let response;
         try {
             response = await responsePromise;
         } catch (e) {
-            // 使用公共错误处理
+            // Use public error processing
             const pageError = normalizePageError(e, meta);
             if (pageError) return pageError;
             throw e;
         }
 
-        // 6. 解析响应结果
-        // 先尝试获取响应内容用于错误解析
+        // 6. Parsing Response Results
+        // Try to get the response content for error resolution first
         let content = null;
         try {
             content = await response.text();
         } catch (e) { }
 
-        // 检查 HTTP 错误
+        // check HTTP error
         const httpError = normalizeHttpError(response, content);
         if (httpError) {
-            logger.error('适配器', `请求生成时返回错误: ${httpError.error}`, meta);
-            return { error: `请求生成时返回错误: ${httpError.error}` };
+            logger.error('adapter', `Return error on request generation: ${httpError.error}`, meta);
+            return { error: `Return error on request generation: ${httpError.error}` };
         }
 
-        // 解析成功响应（使用已读取的 content）
+        // Parsing successful response (using readable) content)
         let body;
         try {
             body = JSON.parse(content);
         } catch (e) {
-            logger.error('适配器', '解析响应JSON时出错', meta);
-            return { error: '解析响应JSON时出错' };
+            logger.error('adapter', 'Parsing Response JSON Error on time', meta);
+            return { error: 'Parsing Response JSON Error on time' };
         }
 
-        // 7. 提取 base64 图片
+        // 7. Ripping base64 image
         const inlineData = body?.data?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
 
         if (inlineData) {
-            logger.info('适配器', '已获取生结果, 且已获取图片数据', meta);
+            logger.info('adapter', 'Result obtained, Photo data obtained', meta);
             return { image: `data:image/png;base64,${inlineData}` };
         } else {
-            logger.info('适配器', 'AI 返回非图片响应', { ...meta, preview: JSON.stringify(body).substring(0, 150) });
+            logger.info('adapter', 'AI Returns non-photo responses', {...meta, preview: JSON.stringify(body).substring(0, 150) });
             return { text: JSON.stringify(body) };
         }
 
     } catch (err) {
-        // 顶层错误处理
+        // Top Level Error Processing
         const pageError = normalizePageError(err, meta);
         if (pageError) return pageError;
 
-        logger.error('适配器', '生成任务失败', { ...meta, error: err.message });
-        return { error: `生成任务失败: ${err.message}` };
+        logger.error('adapter', 'task generation failed', {...meta, error: err.message });
+        return { error: `task generation failed: ${err.message}` };
     } finally { }
 }
 
 /**
- * 适配器 manifest
+ * adapter manifest
  */
 export const manifest = {
     id: 'nanobananafree_ai',
-    displayName: 'NanoBananaFree (图片生成)',
-    description: '使用 NanoBananaFree 平台生成图片，仅支持上传单张图片。需要已登录的 Google 账户。',
+    displayName: 'NanoBananaFree (image generation)',
+    description: 'use NanoBananaFree The platform generates pictures, which support only leaflets. Google Account.',
 
-    // 入口 URL
+    // entry point URL
     getTargetUrl(config, workerConfig) {
         return TARGET_URL;
     },
 
-    // 模型列表
+    // model list
     models: [
         { id: 'gemini-2.5-flash-image', imagePolicy: 'optional' }
     ],
 
-    // 无需导航处理器
+    // No navigation processor required
     navigationHandlers: [],
 
-    // 核心生图方法
+    // Core biograph methodology
     generate
 };

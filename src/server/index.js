@@ -1,6 +1,6 @@
 /**
- * @fileoverview src/server 模块入口
- * @description 导出服务器相关模块
+ * @fileoverview src/server Module portal
+ * @description Export Server Related Modules
  */
 
 export { ERROR_CODES, getErrorMessage, getErrorStatus, getErrorDetails } from './errors.js';

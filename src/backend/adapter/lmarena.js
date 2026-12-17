@@ -1,5 +1,5 @@
 /**
- * @fileoverview LMArena 图片生成适配器
+ * @fileoverview LMArena Picture Generation Adapter
  */
 
 import {
@@ -18,13 +18,13 @@ import {
 } from '../utils/index.js';
 import { logger } from '../../utils/logger.js';
 
-// --- 配置常量 ---
+// --- Configure Constant ---
 const TARGET_URL = 'https://arena.ai/image/direct';
 
 /**
- * 从响应文本中提取图片 URL
- * @param {string} text - 响应文本内容
- * @returns {string|null} 提取到的图片 URL，如果未找到则返回 null
+ * Extract pictures from response text URL
+ * @param {string} text - Responding to text content
+ * @returns {string|null} Extracted Pictures URL, Return if not found null
  */
 function extractImage(text) {
     if (!text) return null;
@@ -41,45 +41,45 @@ function extractImage(text) {
 }
 
 /**
- * 从响应文本中提取错误信息
- * SSE 错误格式:
- * - a3: 模型提供方错误 (如 OpenAI moderation_blocked)
- * - ae: Arena 平台错误 (如内容审核拦截)
- * @param {string} text - 响应文本内容
- * @returns {string|null} 提取到的错误信息，如果未找到则返回 null
+ * Can not open message
+ * SSE Error Formatting:
+ * - a3: Model provider error (Like OpenAI moderation_blocked)
+ * - ae: Arena Platform error (Like content audits.)
+ * @param {string} text - Responding to text content
+ * @returns {string|null} Error information extracted, return if not found null
  */
 function extractError(text) {
     if (!text) return null;
     const lines = text.split('\n');
     for (const line of lines) {
-        // a3: 模型提供方错误
+        // a3: Model provider error
         if (line.startsWith('a3:')) {
             try {
                 const errorMsg = JSON.parse(line.substring(3));
                 if (typeof errorMsg === 'string') {
-                    // 尝试提取嵌套的 JSON 错误
+                    // Try to extract the nested one JSON error
                     const jsonMatch = errorMsg.match(/\{[\s\S]*"error"[\s\S]*\}/);
                     if (jsonMatch) {
                         try {
                             const nested = JSON.parse(jsonMatch[0]);
                             if (nested.error?.message) {
-                                return `[模型错误] ${nested.error.message} (code: ${nested.error.code || 'unknown'})`;
+                                return `[Model error] ${nested.error.message} (code: ${nested.error.code || 'unknown'})`;
                             }
                         } catch { }
                     }
-                    return `[模型错误] ${errorMsg}`;
+                    return `[Model error] ${errorMsg}`;
                 }
             } catch (e) { }
         }
-        // ae: Arena 平台错误
+        // ae: Arena Platform error
         if (line.startsWith('ae:')) {
             try {
                 const errorData = JSON.parse(line.substring(3));
                 if (errorData?.message) {
-                    return `[平台错误] ${errorData.message}`;
+                    return `[Platform error] ${errorData.message}`;
                 }
                 if (typeof errorData === 'string') {
-                    return `[平台错误] ${errorData}`;
+                    return `[Platform error] ${errorData}`;
                 }
             } catch (e) { }
         }
@@ -89,13 +89,13 @@ function extractError(text) {
 
 
 /**
- * 执行生图任务
- * @param {object} context - 浏览器上下文 { page, client }
- * @param {string} prompt - 提示词
- * @param {string[]} imgPaths - 图片路径数组
- * @param {string} [modelId] - 指定的模型 ID (可选)
- * @param {object} [meta={}] - 日志元数据
- * @returns {Promise<{image?: string, text?: string, error?: string}>} 生成结果
+ * I'm on a biograph assignment.
+ * @param {object} context - Browser Context { page, client }
+ * @param {string} prompt - prompt
+ * @param {string[]} imgPaths - Picture path array
+ * @param {string} [modelId] - Specified model ID (Optional)
+ * @param {object} [meta={}] - log metadata
+ * @returns {Promise<{image?: string, text?: string, error?: string}>} Generate Results
  */
 async function generate(context, prompt, imgPaths, modelId, meta = {}) {
     const { page, config } = context;
@@ -103,16 +103,16 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
     const textareaSelector = 'textarea';
 
     try {
-        logger.info('适配器', '开启新会话...', meta);
+        logger.info('adapter', 'Open New Session...', meta);
         await gotoWithCheck(page, TARGET_URL);
 
-        // 1. 等待输入框加载
+        // 1. Waiting for input box to load
         await waitForInput(page, textareaSelector, { click: true });
 
-        // 2. 选择模型
+        // 2. Select Model
         if (modelId) {
-            logger.debug('适配器', `选择模型: ${modelId}`, meta);
-            // 使用键盘导航展开模型选择框：按两次 Shift+Tab 然后 Enter
+            logger.debug('adapter', `Select Model: ${modelId}`, meta);
+            // Expand model selection box using keyboard navigation: press twice Shift+Tab And then... Enter
             await page.keyboard.down('Shift');
             await page.keyboard.press('Tab');
             await page.keyboard.press('Tab');
@@ -120,17 +120,17 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
             await sleep(100, 200);
             await page.keyboard.press('Enter');
 
-            // 获取模型配置，优先使用 codeName，否则使用 id
+            // Get model configuration, give priority to use codeName, _Other Organiser id
             const modelConfig = manifest.models.find(m => m.id === modelId);
             const searchText = modelConfig?.codeName || modelId;
 
-            // 模拟粘贴输入模型名称
+            // Simulate the name of the paste input model
             await page.evaluate((text) => {
                 document.execCommand('insertText', false, text);
             }, searchText);
 
-            // 等待过滤完成：第一个选项包含目标模型的主 ID
-            // searchText 可能是 codeName（含括号说明），但过滤后的选项应该包含 modelId
+            // Waiting for filter to complete: the first option contains the main of the target model ID
+            // searchText Maybe. codeName(with parenthesis) but filtered options should include modelId
             try {
                 await page.waitForFunction(
                     (targetId) => {
@@ -141,27 +141,27 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
                     { timeout: 5000 }
                 );
             } catch {
-                // 超时也继续，可能列表结构不同
-                logger.debug('适配器', `等待模型选项过滤超时，继续执行`, meta);
+                // Timeout also continues. Maybe the list structure is different.
+                logger.debug('adapter', `Waiting for model options to filter over time, continue`, meta);
             }
             await sleep(300, 500);
             await page.keyboard.press('Enter');
         }
 
-        // 3. 上传图片
+        // 3. Upload pictures
         if (imgPaths && imgPaths.length > 0) {
-            logger.info('适配器', `开始上传 ${imgPaths.length} 张图片`, meta);
+            logger.info('adapter', `Start Uploading ${imgPaths.length} images`, meta);
             await pasteImages(page, textareaSelector, imgPaths, {}, meta);
-            logger.info('适配器', '图片上传完成', meta);
+            logger.info('adapter', 'Image upload complete', meta);
         }
 
-        // 4. 输入提示词
+        // 4. enter prompt
         await safeClick(page, textareaSelector, { bias: 'input' });
-        logger.info('适配器', '输入提示词...', meta);
+        logger.info('adapter', 'enter prompt...', meta);
         await humanType(page, textareaSelector, prompt);
 
-        // 5. 先启动 API 监听
-        logger.debug('适配器', '启动 API 监听...', meta);
+        // 5. Start first. API listen
+        logger.debug('adapter', 'start API listen...', meta);
         const responsePromise = waitApiResponse(page, {
             urlMatch: '/nextjs-api/stream',
             method: 'POST',
@@ -169,99 +169,99 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
             meta
         });
 
-        // 6. 发送提示词
-        logger.info('适配器', '发送提示词...', meta);
+        // 6. send prompt
+        logger.info('adapter', 'send prompt...', meta);
         await safeClick(page, 'button[type="submit"]', { bias: 'button' });
 
-        logger.info('适配器', '等待生成结果...', meta);
+        logger.info('adapter', 'Waiting for the results to be generated...', meta);
 
-        // 7. 等待 API 响应
+        // 7. waiting API response
         let response;
         try {
             response = await responsePromise;
         } catch (e) {
-            // 使用公共错误处理
+            // Use public error processing
             const pageError = normalizePageError(e, meta);
             if (pageError) return pageError;
             throw e;
         }
 
-        // 7. 解析响应结果
+        // 7. Parsing Response Results
         const content = await response.text();
 
-        // 8. 检查 HTTP 错误
+        // 8. check HTTP error
         const httpError = normalizeHttpError(response, content);
         if (httpError) {
-            logger.error('适配器', `请求生成时返回错误: ${httpError.error}`, meta);
-            return { error: `请求生成时返回错误: ${httpError.error}`, retryable: httpError.retryable };
+            logger.error('adapter', `Return error on request generation: ${httpError.error}`, meta);
+            return { error: `Return error on request generation: ${httpError.error}`, retryable: httpError.retryable };
         }
 
-        // 8.5 检查 SSE 错误 (a3/ae 行)
+        // 8.5 check SSE error (a3/ae Okay.)
         const sseError = extractError(content);
         if (sseError) {
-            logger.warn('适配器', `SSE 错误: ${sseError}`, meta);
+            logger.warn('adapter', `SSE error: ${sseError}`, meta);
             return { error: sseError, retryable: false };
         }
 
-        // 9. 提取图片 URL
+        // 9. Rip pictures URL
         const img = extractImage(content);
         if (img) {
-            // 检查是否配置了返回 URL
+            // Check if returned is configured URL
             const returnUrl = config?.backend?.adapter?.lmarena?.returnUrl || false;
             if (returnUrl) {
-                logger.info('适配器', '已获取结果，返回 URL', meta);
+                logger.info('adapter', 'Results obtained, return URL', meta);
                 return { image: img };
             }
 
-            logger.info('适配器', '已获取结果，正在下载图片...', meta);
+            logger.info('adapter', 'Results obtained. Downloading pictures...', meta);
             const imgDlCfg = config?.backend?.pool?.failover || {};
             const result = await useContextDownload(img, page, {
                 retries: imgDlCfg.imgDlRetry ? (imgDlCfg.imgDlRetryMaxRetries || 2) : 0
             });
             if (result.image) {
-                logger.info('适配器', '已下载图片，任务完成', meta);
+                logger.info('adapter', 'Downloaded pictures. Task completed.', meta);
             }
             return result;
         } else {
-            logger.warn('适配器', '未获得结果，响应中无图片数据', { ...meta, preview: content.substring(0, 150) });
-            return { error: `未获得结果，响应中无图片数据: ${content.substring(0, 200)}` };
+            logger.warn('adapter', 'No results obtained, no photo data in response', {...meta, preview: content.substring(0, 150) });
+            return { error: `No results obtained, no photo data in response: ${content.substring(0, 200)}` };
         }
 
     } catch (err) {
-        // 顶层错误处理
+        // Top Level Error Processing
         const pageError = normalizePageError(err, meta);
         if (pageError) return pageError;
 
-        logger.error('适配器', '生成任务失败', { ...meta, error: err.message });
-        return { error: `生成任务失败: ${err.message}` };
+        logger.error('adapter', 'task generation failed', {...meta, error: err.message });
+        return { error: `task generation failed: ${err.message}` };
     } finally { }
 }
 
 /**
- * 适配器 manifest
+ * adapter manifest
  */
 export const manifest = {
     id: 'lmarena',
-    displayName: 'LMArena (图片生成)',
-    description: '使用 LMArena 平台生成图片，支持多种图片生成模型。需要已登录的 LMArena 账户，若不登录会频繁弹出人机验证码且有速率限制。',
+    displayName: 'LMArena (image generation)',
+    description: 'use LMArena Platform generates pictures to support multiple image generation models. LMArena Account, with frequent ejection machine authentication codes and speed limits if not entered.',
 
-    // 配置项模式
+    // Configure Item Mode
     configSchema: [
         {
             key: 'returnUrl',
-            label: '返回图片 URL',
+            label: 'Return pictures URL',
             type: 'boolean',
             default: false,
-            note: '开启后直接返回图片 URL (但其他不支持该选项的适配器仍然会返回 Base64)'
+            note: 'Return pictures directly after opening URL (But other adapters who do not support this option will still return Base64)'
         }
     ],
 
-    // 入口 URL
+    // entry point URL
     getTargetUrl(config, workerConfig) {
         return TARGET_URL;
     },
 
-    // 模型列表
+    // model list
     models: [
         { id: 'gemini-3.1-flash-image-preview', codeName: 'gemini-3.1-flash-image-preview (nano-banana-2) [web-search]', imagePolicy: 'optional' },
         { id: 'gpt-image-1.5-high-fidelity', imagePolicy: 'optional' },
@@ -321,9 +321,9 @@ export const manifest = {
         { id: 'wan2.6-t2i', imagePolicy: 'forbidden' },
     ],
 
-    // 无需导航处理器
+    // No navigation processor required
     navigationHandlers: [],
 
-    // 核心生图方法
+    // Core biograph methodology
     generate
 };

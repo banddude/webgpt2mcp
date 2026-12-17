@@ -1,10 +1,10 @@
 /**
- * @fileoverview 控制台日志模块
- * @description 提供带时间戳/级别/模块名的彩色日志输出，并支持通过环境变量控制日志等级。
+ * @fileoverview Console log module
+ * @description Provide timetamps/Level/Colour log output of module name and support for controlling log level through environment variables.
  *
- * - 环境变量：LOG_LEVEL=debug|info|warn|error
- * - 输出格式：YYYY-MM-DD HH:mm:ss.SSS [LEVEL] [模块] 消息 | k=v ...
- * - 日志文件：data/logs/system.log（超过 5MB 自动轮转）
+ * - Environmental variables:LOG_LEVEL=debug|info|warn|error
+ * - Output Format:YYYY-MM-DD HH:mm:ss.SSS [LEVEL] [Module] Message | k=v...
+ * - Log File:data/logs/system.log(More than 5MB Automatic Rotation)
  */
 
 import process from 'process';
@@ -13,7 +13,7 @@ import path from 'path';
 
 const LEVELS = ['debug', 'info', 'warn', 'error'];
 
-// ANSI 颜色代码
+// ANSI Colour Code
 const COLORS = {
     reset: '\x1b[0m',
     red: '\x1b[31m',
@@ -22,50 +22,50 @@ const COLORS = {
     white: '\x1b[37m'
 };
 
-// 日志文件配置
+// Log File Configuration
 const LOG_DIR = path.join(process.cwd(), 'data', 'logs');
 const LOG_FILE = path.join(LOG_DIR, 'system.log');
 const LOG_FILE_OLD = path.join(LOG_DIR, 'system.log.old');
 const MAX_LOG_SIZE = 5 * 1024 * 1024; // 5MB
 
-// 确保日志目录存在
+// Ensure log directory exists
 function ensureLogDir() {
     if (!fs.existsSync(LOG_DIR)) {
         fs.mkdirSync(LOG_DIR, { recursive: true });
     }
 }
 
-// 日志轮转：超过 5MB 时重命名为 .old
+// Log rotation: More than 5MB Rename as.old
 function rotateLogIfNeeded() {
     try {
         if (fs.existsSync(LOG_FILE)) {
             const stats = fs.statSync(LOG_FILE);
             if (stats.size >= MAX_LOG_SIZE) {
-                // 删除旧的 .old 文件
+                // Remove old.old file
                 if (fs.existsSync(LOG_FILE_OLD)) {
                     fs.unlinkSync(LOG_FILE_OLD);
                 }
-                // 重命名当前日志
+                // Rename Current Log
                 fs.renameSync(LOG_FILE, LOG_FILE_OLD);
             }
         }
     } catch (e) {
-        // 忽略轮转错误
+        // Ignore rotation error
     }
 }
 
-// 写入日志文件
+// Writing Log File
 function writeToFile(line) {
     try {
         ensureLogDir();
         rotateLogIfNeeded();
         fs.appendFileSync(LOG_FILE, line + '\n', 'utf8');
     } catch (e) {
-        // 忽略写入错误
+        // Ignore writing errors
     }
 }
 
-// 根据日志级别获取颜色
+// Retrieving colours by log level
 function getColor(level) {
     switch (level.toLowerCase()) {
         case 'error':
@@ -112,7 +112,7 @@ function shouldLog(level) {
     return targetIndex >= effectiveEnvIndex;
 }
 
-// 需要提取到前面用方括号显示的 meta 字段
+// You have to extract to the square brackets in front. meta Fields
 const FRONT_META_KEYS = ['id', 'adapter', 'model'];
 
 export function log(level, mod, msg, meta = {}) {
@@ -122,10 +122,10 @@ export function log(level, mod, msg, meta = {}) {
     const levelMap = { debug: 'DBUG', info: 'INFO', warn: 'WARN', error: 'ERRO' };
     const levelTag = levelMap[level.toLowerCase()] || level.toUpperCase().slice(0, 4);
 
-    // 将消息中的换行符替换为 ↵ 符号，保持日志为单行
+    // Replace line breaks in messages with ↵ Symbol, keep log as single line
     const sanitizedMsg = msg.replace(/\r?\n/g, ' ↵ ');
 
-    // 提取关键字段放在前面用方括号显示
+    // Extract key fields in square brackets
     const frontParts = [];
     const remainingMeta = {};
     for (const [k, v] of Object.entries(meta)) {
@@ -159,7 +159,7 @@ export function log(level, mod, msg, meta = {}) {
     const color = getColor(level);
     const coloredLine = `${color}${line}${COLORS.reset}`;
 
-    // 输出到控制台
+    // Output to Console
     if (level === 'error') {
         console.error(coloredLine);
     } else if (level === 'warn') {
@@ -168,26 +168,26 @@ export function log(level, mod, msg, meta = {}) {
         console.log(coloredLine);
     }
 
-    // 写入日志文件（不带颜色）
+    // Writing log file (without colour))
     writeToFile(line);
 }
 
 /**
- * 获取日志文件路径
+ * Path to getting log files
  */
 export function getLogPath() {
     return LOG_FILE;
 }
 
 /**
- * 获取旧日志文件路径
+ * Path to the old log file
  */
 export function getOldLogPath() {
     return LOG_FILE_OLD;
 }
 
 /**
- * 清除日志文件
+ * Clear Log File
  */
 export function clearLogs() {
     try {
@@ -204,8 +204,8 @@ export function clearLogs() {
 }
 
 /**
- * 读取日志文件（返回最后 N 行）
- * @param {number} lines - 读取行数
+ * Read Log File (Return Last) N Okay.)
+ * @param {number} lines - Read Lines
  * @returns {{logs: string[], total: number, file: string}}
  */
 export function readLogs(lines = 200) {
@@ -220,10 +220,10 @@ export function readLogs(lines = 200) {
         const allLines = content.split('\n').filter(line => line.trim());
         result.total = allLines.length;
 
-        // 返回最后 N 行
+        // Return Last N Okay.
         result.logs = allLines.slice(-lines);
     } catch (e) {
-        // 忽略读取错误
+        // Ignore reading errors
     }
 
     return result;

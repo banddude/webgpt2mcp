@@ -1,8 +1,8 @@
 /**
- * @fileoverview npm postinstall 钩子脚本
- * @description 在 `npm install` 后自动应用 camoufox-js 补丁。
+ * @fileoverview npm postinstall A hook script.
+ * @description Yes. `npm install` Auto-Application After camoufox-js Patch.
  *
- * 用法：在 package.json scripts 中配置 "postinstall": "node scripts/postinstall.js"
+ * Usage: in package.json scripts Medium Configuration "postinstall": "node scripts/postinstall.js"
  */
 
 import fs from 'fs';
@@ -12,34 +12,34 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.join(__dirname, '..');
 
-// 简易日志
+// Simple Log
 const log = (msg) => console.log(`[postinstall] ${msg}`);
 const warn = (msg) => console.warn(`[postinstall] ⚠️ ${msg}`);
 const error = (msg) => console.error(`[postinstall] ❌ ${msg}`);
 
 /**
- * 补丁文件映射: 源文件名 -> 目标文件名
- * 供 preflight.js 自检系统复用
+ * Patch File Map: Source filename -> Destination File Name
+ * For preflight.js Self-check system reuse
  */
 export const CAMOUFOX_PATCHES = {
     'camoufox-js@0.8.3.locale.patched.js': 'locale.js',
     'camoufox-js@0.8.3.pkgman.patched.js': 'pkgman.js',
-    'camoufox-js@0.8.3.utils.patched.js': 'utils.js'  // SOCKS5 代理修复
+    'camoufox-js@0.8.3.utils.patched.js': 'utils.js'  // SOCKS5 Proxy fixes
 };
 
 /**
- * 复制 camoufox-js 补丁文件到 node_modules
+ * Copy camoufox-js Patch file to node_modules
  */
 function patchCamoufoxJs() {
-    log('正在应用 camoufox-js 补丁...');
+    log('Applying camoufox-js Patch...');
 
     const patchDir = path.join(PROJECT_ROOT, 'patches');
     const targetDir = path.join(PROJECT_ROOT, 'node_modules', 'camoufox-js', 'dist');
 
-    // 检查目标目录是否存在
+    // Check if the target directory exists.
     if (!fs.existsSync(targetDir)) {
-        warn(`目标目录不存在: ${targetDir}`);
-        warn('camoufox-js 可能未安装，跳过补丁。');
+        warn(`Destination directory does not exist: ${targetDir}`);
+        warn('camoufox-js Probably not installed, skip patches.');
         return;
     }
 
@@ -48,19 +48,19 @@ function patchCamoufoxJs() {
         const destPath = path.join(targetDir, destName);
 
         if (!fs.existsSync(srcPath)) {
-            warn(`补丁文件不存在: ${srcPath}`);
+            warn(`Patch file does not exist: ${srcPath}`);
             continue;
         }
 
         try {
             fs.copyFileSync(srcPath, destPath);
-            log(`已应用补丁: ${srcName} -> ${destName}`);
+            log(`Applyd Patches: ${srcName} -> ${destName}`);
         } catch (e) {
-            error(`应用补丁失败: ${e.message}`);
+            error(`Application patch failed: ${e.message}`);
         }
     }
 
-    log('补丁应用完成。');
+    log('Patch application complete.');
 }
 
 import { fileURLToPath as _fileURLToPath } from 'url';

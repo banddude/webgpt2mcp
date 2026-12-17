@@ -1,72 +1,72 @@
-# 配置说明
+# Configuration
 
-本文档详细说明 ChatGPT Web Gateway 的配置流程。网关基于 WebAI2API，聚焦 ChatGPT 文本生成，通过 OpenAI 兼容接口暴露服务：
+Details of this document ChatGPT Web Gateway. Gateway based on WebAI2API, Focus ChatGPT Text generation, by OpenAI Compatible interface exposure service:
 
 ```text
 POST /v1/chat/completions
 ```
 
-## 1. 安装
+## 1. Install
 
-需要 Node.js 20 或更新版本。
+Requires Node.js 20 or newer.
 
 ```bash
 pnpm install
 npm run init
 ```
 
-如需代理：
+Agent, if required:
 
 ```bash
 npm run init -- -proxy=http://127.0.0.1:7890
 ```
 
-不要提交运行时生成的目录：`camoufox/`、`runtime-libs/`、`node_modules/`、`data/`。
+Do not submit directory generated while running:`camoufox/`, `runtime-libs/`, `node_modules/`, `data/`. 
 
-## 2. 创建配置
+## 2. Create Configuration
 
-首次启动时会自动从 `config.example.yaml` 复制到 `data/config.yaml`。ChatGPT 专用最小配置：
+Automatically from first startup `config.example.yaml` Copy to `data/config.yaml`. ChatGPT Special Minimum Configuration:
 
 ```bash
 cp config.chatgpt.example.yaml data/config.yaml
 ```
 
-然后编辑：
+And then edit:
 
-- `server.auth`：API 鉴权密钥，使用私密值（可通过 `npm run genkey` 生成）
-- `server.port`：服务端口，通常为 `3000`
-- `backend.pool.instances[].workers[].type`：保持 `chatgpt_text`
-- `browser.proxy`：需要代理访问 ChatGPT 时开启并填写
-- `browser.headless`：首次登录和调试时设为 `false`，稳定后可改为 `true`
+- `server.auth`: API Secrecy key, with private value (by `npm run genkey` generate)
+- `server.port`: Service port, usually `3000`
+- `backend.pool.instances[].workers[].type`: Hold `chatgpt_text`
+- `browser.proxy`: A proxy visit is required ChatGPT, and fill it in.
+- `browser.headless`: Set first login and debugging as `false`, If stabilized, it can be changed to `true`
 
-## 3. 登录
+## 3. Log in
 
 ```bash
 npm start -- -login
 ```
 
-打开 WebUI 或虚拟显示器，完成 ChatGPT 登录，确保页面能正常发送一条消息。
+Open WebUI Or virtual monitors, done ChatGPT Login, make sure the page sends a message properly.
 
-无图形界面的服务器通过 SSH 隧道访问：
+No GUI Passed by Server SSH Tunnel visits:
 
 ```bash
 ssh -L 3000:127.0.0.1:3000 user@server
-# 本地访问 http://localhost:3000
+# Local access http://localhost:3000
 ```
 
-## 4. 启动
+## 4. Start
 
 ```bash
 npm start
 ```
 
-Linux 无图形环境：
+Linux No Graphics Environment:
 
 ```bash
 npm start -- -xvfb -vnc
 ```
 
-如服务器需要额外的 Camoufox 原生库路径，创建本地启动脚本（不提交到 git）：
+If the server needs extra Camoufox Original library path, create a local start script (do not submit to) git): 
 
 ```bash
 #!/usr/bin/env bash
@@ -76,9 +76,9 @@ export LD_LIBRARY_PATH="$ROOT/camoufox:$ROOT/runtime-libs/root/usr/lib/x86_64-li
 exec npm start
 ```
 
-## 5. 调用 API
+## 5. Call the API
 
-非流式：
+Non-flow:
 
 ```bash
 curl http://127.0.0.1:3000/v1/chat/completions \
@@ -86,12 +86,12 @@ curl http://127.0.0.1:3000/v1/chat/completions \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -d '{
     "model": "gpt-instant",
-    "messages": [{"role": "user", "content": "用一句话说明你是否可用"}],
+    "messages": [{"role": "user", "content": "In one sentence, say if you're available."}],
     "stream": false
   }'
 ```
 
-流式（推荐，含心跳保活）：
+Fluid (recommended, heart beats)):
 
 ```bash
 curl -N http://127.0.0.1:3000/v1/chat/completions \
@@ -99,14 +99,14 @@ curl -N http://127.0.0.1:3000/v1/chat/completions \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -d '{
     "model": "gpt-instant",
-    "messages": [{"role": "user", "content": "写一个三点清单"}],
+    "messages": [{"role": "user", "content": "Write a three-point list."}],
     "stream": true
   }'
 ```
 
-## 6. 会话复用
+## 6. Messages that cannot be opened
 
-通过 `conversation_url` 复用已有会话，保持上下文连续：
+Pass. `conversation_url` Reuse an existing session, keep context continuous:
 
 ```bash
 curl http://127.0.0.1:3000/v1/chat/completions \
@@ -115,26 +115,26 @@ curl http://127.0.0.1:3000/v1/chat/completions \
   -d '{
     "model": "gpt-instant",
     "conversation_url": "https://chatgpt.com/c/your-conversation-id",
-    "messages": [{"role": "user", "content": "继续上一轮的讨论"}],
+    "messages": [{"role": "user", "content": "Continuation of the previous round of discussions"}],
     "stream": true
   }'
 ```
 
-API 响应中包含 `conversation_url`，保存后可用于后续请求继续同一会话。
+API Include in Response `conversation_url`, Saved for follow-up requests and follow-up..
 
-## 7. Thinking 模型
+## 7. Thinking model
 
-使用 `"model": "gpt-thinking"` 调用 ChatGPT 的 Thinking 模型，适用于复杂推理。
+use `"model": "gpt-thinking"` call ChatGPT  Thinking Model, applicable to complex reasoning.
 
-调试响应解析问题时可开启 debug dump（仅本地使用，输出含 prompt 和截图，切勿公开）：
+Debug response to solver problem open debug dump(For local use only, output contains prompt And screenshots. Don't make them public.):
 
 ```yaml
 backend:
   adapter:
     chatgpt_text:
-      debugDump: true    # 输出到 data/debug-chatgpt/
+      debugDump: true    # Output to data/debug-chatgpt/
 ```
 
 ## 8. GitHub Connector
 
-参见 [MCP 与 GitHub Connector 工作流](MCP_GITHUB_CONNECTOR_WORKFLOW.md)。
+See [MCP and GitHub Connector Workstream](MCP_GITHUB_CONNECTOR_WORKFLOW.md). 

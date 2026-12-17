@@ -1,64 +1,64 @@
 /**
- * @fileoverview 全局常量管理
- * @description 集中管理超时时间、选择器等常量，便于统一配置和维护
+ * @fileoverview Global Constant Management
+ * @description Centrally managed timeout, choicer, constants to facilitate uniform configuration and maintenance
  */
 
 // ==========================================
-// 超时时间常量 (毫秒)
+// Timeout Constant (milliseconds)
 // ==========================================
 
 /**
- * 超时时间配置
+ * Timeout Configuration
  * @readonly
  */
 export const TIMEOUTS = {
-    /** 元素点击超时 (safeClick) */
+    /** Element Click Timeout (safeClick) */
     ELEMENT_CLICK: 25000,
 
-    /** 输入框等待超时 (waitForInput) */
+    /** Input frame waiting for timeout (waitForInput) */
     INPUT_WAIT: 20000,
 
-    /** 导航超时（页面跳转 gotoWithCheck） */
+    /** Navigation timeout (page jump) gotoWithCheck) */
     NAVIGATION: 20000,
 
-    /** 元素滚动等待超时 (scrollToElement) */
+    /** Element scrolling waiting for timeout (scrollToElement) */
     ELEMENT_SCROLL: 30000,
 
-    /** 导航超时（扩展，带重试场景） */
+    /** Navigation timeout (extension, retest scenario)) */
     NAVIGATION_EXTENDED: 60000,
 
-    /** 上传确认超时 */
+    /** Upload confirmation timeout */
     UPLOAD_CONFIRM: 60000,
 
-    /** OAuth 登录流程超时 */
+    /** OAuth Login process timed out */
     OAUTH_FLOW: 60000,
 
-    /** API 响应超时（图片生成 waitApiResponse） */
+    /** API Response timeout (photo generation) waitApiResponse) */
     API_RESPONSE: 120000,
 
-    /** 心跳间隔 */
+    /** Heart beat interval */
     HEARTBEAT_INTERVAL: 3000,
 
-    /** 轮询间隔（waitForInput 等） */
+    /** Interrogation interval (waitForInput etc.) */
     POLL_INTERVAL: 500,
 };
 
 // ==========================================
-// 重试配置
+// Retry Configuration
 // ==========================================
 
 /**
- * 重试配置
+ * Retry Configuration
  * @readonly
  */
 export const RETRY = {
-    /** 适配器默认最大重试次数 */
+    /** Default maximum number of retries by adapter */
     MAX_ATTEMPTS: 2,
 
-    /** 重试间隔基数（毫秒） */
+    /** Base number for retry interval (ms)) */
     BASE_DELAY: 1000,
 
-    /** 可重试的错误类型 */
+    /** Error type to try again */
     RETRYABLE_ERRORS: [
         'NETWORK_ERROR',
         'TIMEOUT_ERROR',
@@ -67,23 +67,23 @@ export const RETRY = {
 };
 
 // ==========================================
-// 人机模拟配置
+// Human Simulation Configuration
 // ==========================================
 
 /**
- * 人机模拟延迟配置（毫秒）
+ * Simulate delayed configuration (ms))
  * @readonly
  */
 export const HUMAN_DELAYS = {
-    /** 短延迟范围 */
+    /** Short delay range */
     SHORT: { min: 500, max: 1000 },
 
-    /** 中延迟范围 */
+    /** Medium delay range */
     MEDIUM: { min: 1000, max: 2000 },
 
-    /** 长延迟范围（页面加载后） */
+    /** Long delay range (after page loading)) */
     LONG: { min: 1500, max: 2500 },
 
-    /** 打字间隔 */
+    /** Typing interval */
     TYPING: { min: 30, max: 100 },
 };

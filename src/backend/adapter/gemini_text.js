@@ -1,5 +1,5 @@
 /**
- * @fileoverview Google Gemini 文本生成适配器
+ * @fileoverview Google Gemini Text Generation Adapter
  */
 
 import {
@@ -17,16 +17,16 @@ import {
 } from '../utils/index.js';
 import { logger } from '../../utils/logger.js';
 
-// --- 配置常量 ---
+// --- Configure Constant ---
 const TARGET_URL = 'https://gemini.google.com/app?hl=en';
 
 /**
- * 执行文本生成任务
- * @param {object} context - 浏览器上下文 { page, config }
- * @param {string} prompt - 提示词
- * @param {string[]} imgPaths - 图片路径数组
- * @param {string} [modelId] - 模型 ID (此适配器未使用)
- * @param {object} [meta={}] - 日志元数据
+ * Execute text generation tasks
+ * @param {object} context - Browser Context { page, config }
+ * @param {string} prompt - prompt
+ * @param {string[]} imgPaths - Picture path array
+ * @param {string} [modelId] - model ID (This adapter is not used)
+ * @param {object} [meta={}] - log metadata
  * @returns {Promise<{text?: string, reasoning?: string, error?: string}>}
  */
 async function generate(context, prompt, imgPaths, modelId, meta = {}) {
@@ -36,27 +36,27 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
     const sendBtnLocator = page.getByRole('button', { name: 'Send message' });
 
     try {
-        logger.info('适配器', '开启新会话...', meta);
+        logger.info('adapter', 'Open New Session...', meta);
         await gotoWithCheck(page, TARGET_URL);
 
         const useTempChat = config?.backend?.adapter?.gemini_text?.temporaryChat || false;
         if (useTempChat) {
             try {
-                logger.debug('适配器', '尝试点击 Temporary chat...', meta);
+                logger.debug('adapter', 'Try Click Temporary chat...', meta);
                 const tempChatBtn = page.getByRole('button', { name: 'Temporary chat' });
                 await safeClick(page, tempChatBtn, { bias: 'button', timeout: 3000 });
             } catch (e) {
-                logger.debug('适配器', '未找到 Temporary chat 按钮或点击失败，忽略', meta);
+                logger.debug('adapter', 'not found Temporary chat button or click failed, ignore', meta);
             }
         }
 
-        // 1. 等待输入框加载
+        // 1. Waiting for input box to load
         await waitForInput(page, inputLocator, { click: false });
 
-        // 2. 上传图片
+        // 2. Upload pictures
         if (imgPaths && imgPaths.length > 0) {
-            logger.info('适配器', `开始上传 ${imgPaths.length} 张图片...`, meta);
-            logger.debug('适配器', '点击加号按钮...', meta);
+            logger.info('adapter', `Start Uploading ${imgPaths.length} images...`, meta);
+            logger.debug('adapter', 'Click on the plus button...', meta);
             const uploadMenuBtn = page.getByRole('button', { name: 'Open upload file menu' });
             await safeClick(page, uploadMenuBtn, { bias: 'button' });
 
@@ -69,44 +69,44 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
                         url.includes('upload_id=');
                 }
             }, meta);
-            logger.info('适配器', '图片上传完成', meta);
+            logger.info('adapter', 'Image upload complete', meta);
         }
 
-        // 3. 输入提示词
-        logger.info('适配器', '输入提示词...', meta);
+        // 3. enter prompt
+        logger.info('adapter', 'enter prompt...', meta);
         await safeClick(page, inputLocator, { bias: 'input' });
         await humanType(page, inputLocator, prompt);
 
-        // 4. 选择模型
+        // 4. Select Model
         if (modelId) {
             try {
-                logger.debug('适配器', `准备选择模型: ${modelId}`, meta);
+                logger.debug('adapter', `Prepare to select the model: ${modelId}`, meta);
 
-                // 点击打开模型选择菜单
+                // Click to open the model selection menu
                 const modePickerBtn = page.getByRole('button', { name: 'Open mode picker' });
                 await safeClick(page, modePickerBtn, { bias: 'button' });
                 await sleep(300, 500);
 
-                // 获取所有 menuitem 选项的文本
+                // Get All menuitem text of the option
                 const menuItemsLocator = page.getByRole('menuitem');
                 const menuItemsCount = await menuItemsLocator.count();
 
                 if (menuItemsCount === 0) {
-                    logger.warn('适配器', '未找到模型选项，使用默认模型', meta);
+                    logger.warn('adapter', 'Model options not found, use default model', meta);
                 } else {
-                    // 获取所有选项的文本（去除前后空白）
+                    // Fetch text for all options (elimination blanks))
                     const itemTexts = await menuItemsLocator.allTextContents();
 
-                    logger.debug('适配器', `可用模型选项: [${itemTexts.map(t => t.trim()).join('], [')}]`, meta);
+                    logger.debug('adapter', `Available Model Options: [${itemTexts.map(t => t.trim()).join('], [')}]`, meta);
 
-                    // 判断是否有 Pro 选项
+                    // To judge if there is. Pro Options
                     const hasPro = itemTexts.some(text => text.trim().startsWith('Pro'));
 
-                    // 确定要选择的目标选项文本前缀
+                    // Determines the target option text prefix to select
                     let targetPrefix = null;
 
                     if (hasPro) {
-                        // 有 Pro 选项的情况
+                        // Yes. Pro _Other Organiser
                         if (modelId === 'gemini-3.1-pro') {
                             targetPrefix = 'Pro';
                         } else if (modelId === 'gemini-3.1-flash-thinking') {
@@ -115,7 +115,7 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
                             targetPrefix = 'Fast';
                         }
                     } else {
-                        // 没有 Pro 选项的情况
+                        // Nothing. Pro _Other Organiser
                         if (modelId === 'gemini-3.1-pro' || modelId === 'gemini-3.1-flash-thinking') {
                             targetPrefix = 'Thinking';
                         } else {
@@ -123,32 +123,32 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
                         }
                     }
 
-                    logger.debug('适配器', `目标模型前缀: "${targetPrefix}"`, meta);
+                    logger.debug('adapter', `Target Model Prefix: "${targetPrefix}"`, meta);
 
-                    // 使用 locator 直接定位目标选项（避免缓存元素引用导致 detached 错误）
+                    // use locator Directly locate target options (avoid Cache element references) detached error)
                     const targetItem = menuItemsLocator.filter({ hasText: new RegExp(`^\\s*${targetPrefix}`) }).first();
 
                     if (await targetItem.count() > 0) {
                         const selectedText = (await targetItem.textContent() || '').trim();
                         await safeClick(page, targetItem, { bias: 'button' });
-                        logger.info('适配器', `已选择模型: "${selectedText}"`, meta);
+                        logger.info('adapter', `Selected Model: "${selectedText}"`, meta);
                     } else {
-                        logger.warn('适配器', `未找到匹配的模型选项 (${targetPrefix})，使用默认模型`, meta);
-                        // 按 Escape 关闭菜单
+                        logger.warn('adapter', `No matching model options found (${targetPrefix}), Use default model`, meta);
+                        // Press Escape Close Menu
                         await page.keyboard.press('Escape');
                     }
                 }
             } catch (e) {
-                logger.warn('适配器', `模型选择失败: ${e.message}，继续使用默认模型`, meta);
-                // 尝试关闭可能打开的菜单
+                logger.warn('adapter', `Model selection failed: ${e.message}, Continue to use default models`, meta);
+                // Try to close the menu that may be opened
                 try {
                     await page.keyboard.press('Escape');
                 } catch { }
             }
         }
 
-        // 5. 先启动 API 监听
-        logger.debug('适配器', '启动 API 监听...', meta);
+        // 5. Start first. API listen
+        logger.debug('adapter', 'start API listen...', meta);
         const apiResponsePromise = waitApiResponse(page, {
             urlMatch: 'assistant.lamda.BardFrontendService/StreamGenerate',
             method: 'POST',
@@ -156,13 +156,13 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
             meta
         });
 
-        // 6. 发送提示词
-        logger.info('适配器', '发送提示词...', meta);
+        // 6. send prompt
+        logger.info('adapter', 'send prompt...', meta);
         await safeClick(page, sendBtnLocator, { bias: 'button' });
 
-        logger.info('适配器', '等待生成结果...', meta);
+        logger.info('adapter', 'Waiting for the results to be generated...', meta);
 
-        // 7. 等待 API 响应
+        // 7. waiting API response
         let apiResponse;
         try {
             apiResponse = await apiResponsePromise;
@@ -172,51 +172,51 @@ async function generate(context, prompt, imgPaths, modelId, meta = {}) {
             throw e;
         }
 
-        // 检查 HTTP 错误
+        // check HTTP error
         const httpError = normalizeHttpError(apiResponse);
         if (httpError) {
-            logger.error('适配器', `API 返回错误: ${httpError.error}`, meta);
-            return { error: `API 返回错误: ${httpError.error}` };
+            logger.error('adapter', `API Return error: ${httpError.error}`, meta);
+            return { error: `API Return error: ${httpError.error}` };
         }
 
-        // 6. 解析响应体
+        // 6. Parsing Response
         const bodyBuffer = await apiResponse.body();
-        logger.debug('适配器', `收到响应体，字节数: ${bodyBuffer.length}`, meta);
+        logger.debug('adapter', `Response received, bytes: ${bodyBuffer.length}`, meta);
 
         const { text, reasoning } = getFinalAiTextFromResponse(bodyBuffer);
 
         if (text) {
-            logger.info('适配器', `解析成功，文本长度: ${text.length}，思考长度: ${reasoning?.length || 0}`, meta);
+            logger.info('adapter', `Parsing successfully, text length: ${text.length}, Think length: ${reasoning?.length || 0}`, meta);
             return reasoning ? { text, reasoning } : { text };
         } else {
-            return { error: '未能从响应中提取文本' };
+            return { error: 'Could not extract text from response' };
         }
 
     } catch (err) {
         const pageError = normalizePageError(err, meta);
         if (pageError) return pageError;
 
-        logger.error('适配器', '生成任务失败', { ...meta, error: err.message });
-        return { error: `生成任务失败: ${err.message}` };
+        logger.error('adapter', 'task generation failed', {...meta, error: err.message });
+        return { error: `task generation failed: ${err.message}` };
     } finally { }
 }
 
 /**
- * 适配器 manifest
+ * adapter manifest
  */
 export const manifest = {
     id: 'gemini_text',
-    displayName: 'Google Gemini (文本生成)',
-    description: '使用 Google Gemini 官网生成文本，支持多模型切换和图片上传。需要已登录的 Google 账户。',
+    displayName: 'Google Gemini (text generation)',
+    description: 'use Google Gemini The official network generates text that supports multi-model switching and photo uploads. Google Account.',
 
-    // 配置项模式
+    // Configure Item Mode
     configSchema: [
         {
             key: 'temporaryChat',
-            label: '临时对话',
+            label: 'temporary chat',
             type: 'boolean',
             default: false,
-            note: '开启后将使用临时对话模式'
+            note: 'The temporary chat mode will be used when it is open'
         }
     ],
 
@@ -236,17 +236,17 @@ export const manifest = {
 };
 
 // ==========================================
-// 解析 gRPC Batchexecute
+// parse gRPC Batchexecute
 // ==========================================
 
 /**
- * 解析 batchexecute/batch RPC 响应（直接操作 Buffer）
- * @param {Buffer} buf - 响应体 Buffer
+ * parse batchexecute/batch RPC Response (direct operation) Buffer)
+ * @param {Buffer} buf - Response Buffer
  */
 function parseLenFramedResponse(buf) {
     let i = 0;
 
-    // 去掉 )]}\' 这种 XSSI 前缀（通常是第一行）
+    // Get rid of it.)]} 'This one. XSSI Prefix (usually first line))
     if (buf.length >= 4 && buf[0] === 0x29 && buf[1] === 0x5d && buf[2] === 0x7d) {
         const firstNl = buf.indexOf(0x0a);
         if (firstNl !== -1) i = firstNl + 1;
@@ -279,16 +279,16 @@ function parseLenFramedResponse(buf) {
         const lineStr = lineBuf.toString('utf8').trim();
         if (!lineStr) continue;
 
-        // 先找长度行（纯数字）
+        // First look for length lines (pure numbers))
         if (pendingLen === null) {
             if (/^\d+$/.test(lineStr)) pendingLen = Number(lineStr);
             continue;
         }
 
-        // 读到 payload 行；大多数情况下 payload 是单行 JSON。
-        // 这里**不依赖** pendingLen 的数值（它有时会不准），而是：
-        //   1) 先尝试解析当前行
-        //   2) 若报“JSON 未结束”一类错误，再把后续行拼上重试（极少见）
+        // Read payload Lines;in most cases payload It's one-way. JSON. 
+        // Here.**Not dependent** pendingLen The value (which sometimes doesn't) it's...:
+        //   1) Try to parse the current line first
+        //   2) If you report..."JSON "Unfinished" type of error, re-trying the follow-up line (frequently))
         let chunkBuf = lineBuf;
         let chunkStr = chunkBuf.toString('utf8').trim();
 
@@ -297,7 +297,7 @@ function parseLenFramedResponse(buf) {
                 frames.push(JSON.parse(chunkStr));
                 break;
             } catch (e) {
-                // 只有在明显是“截断/未结束”的情况下，才继续拼下一行
+                // Only if it's clearly "cut."/If this is not finished, continue the next line
                 const msg = String(e && e.message || '');
                 const looksTruncated = /Unexpected end of JSON input|Unterminated string/.test(msg);
 
@@ -312,7 +312,7 @@ function parseLenFramedResponse(buf) {
                     );
                 }
 
-                // 读取下一行进行拼接，但如果下一行是“纯数字长度行”，不要吞掉它
+                // Read the next line to spell, but if the next line is a "pure number length line", do not swallow it
                 const savedPos = i;
                 const next = readLineBuf();
                 if (next === null) {
@@ -328,7 +328,7 @@ function parseLenFramedResponse(buf) {
 
                 const nextStr = next.toString('utf8').trim();
                 if (/^\d+$/.test(nextStr)) {
-                    // 回退，交给外层当作下一段的 length line
+                    // Back up. Give it to the outside for the next section. length line
                     i = savedPos;
                     const head = chunkStr.slice(0, 220);
                     const tail = chunkStr.slice(-220);
@@ -340,7 +340,7 @@ function parseLenFramedResponse(buf) {
                     );
                 }
 
-                // 把分隔符 \n 加回去
+                // Remove Separator \n Add it back.
                 chunkBuf = Buffer.concat([chunkBuf, Buffer.from('\n'), next]);
                 chunkStr = chunkBuf.toString('utf8').trim();
             }
@@ -353,14 +353,14 @@ function parseLenFramedResponse(buf) {
 }
 
 /**
- * 把 frame 里的 payload 再 parse 一次
+ * Take it. frame Lee. payload Again. parse Once.
  */
 function extractPayloads(frames) {
     const payloads = [];
     for (const frame of frames) {
         if (!Array.isArray(frame)) continue;
 
-        // frame 可能是 [["wrb.fr", null, "<jsonstr>"]] 也可能有多个 item
+        // frame Maybe. [["wrb.fr", null, "<jsonstr>"]] There could be more. item
         for (const item of frame) {
             if (!Array.isArray(item)) continue;
             const payloadStr = item[2];
@@ -377,7 +377,7 @@ function extractPayloads(frames) {
 }
 
 /**
- * 在任意嵌套结构里，找形如 ["rc_xxx", ["text..."], ...] 的节点
+ * In any embedded structure, look as if ["rc_xxx", ["text..."],...] Node
  */
 function collectRcTextsDeep(root) {
     const bestByRc = new Map();
@@ -412,8 +412,8 @@ function collectRcTextsDeep(root) {
 }
 
 /**
- * 从单个 payload 中提取文本和 thinking 内容
- * @param {Array} payload - 解析后的 payload
+ * From Single payload in which to extract text and thinking Contents
+ * @param {Array} payload - After parsing payload
  * @returns {{text: string, thinking: string}}
  */
 function extractTextAndThinking(payload) {
@@ -423,8 +423,8 @@ function extractTextAndThinking(payload) {
     try {
         if (!Array.isArray(payload)) return { text, thinking };
 
-        // 找 rc 节点 (通常在 payload[4][0])
-        // 结构: payload[4][0] = ["rc_xxx", ["text..."], ..., [37]: [[thinking]]]
+        // Look. rc Nodes (Usually. payload[4][0])
+        // Structure: payload[4][0] = ["rc_xxx", ["text..."],..., [37]: [[thinking]]]
         let rc = null;
         if (payload[4] && Array.isArray(payload[4][0]) &&
             typeof payload[4][0][0] === 'string' && payload[4][0][0].startsWith('rc_')) {
@@ -433,13 +433,13 @@ function extractTextAndThinking(payload) {
 
         if (!rc) return { text, thinking };
 
-        // 文本在 rc[1][0]
+        // Text in rc[1][0]
         if (Array.isArray(rc[1]) && typeof rc[1][0] === 'string') {
             text = rc[1][0];
         }
 
-        // thinking 在 rc[37][0][0]
-        // 结构: rc[37] = [["**Thinking Title**\n\nThinking content..."]]
+        // thinking Yes. rc[37][0][0]
+        // Structure: rc[37] = [["**Thinking Title**\n\nThinking content..."]]
         try {
             if (rc[37] && Array.isArray(rc[37]) && rc[37][0] && Array.isArray(rc[37][0])) {
                 if (typeof rc[37][0][0] === 'string') {
@@ -447,7 +447,7 @@ function extractTextAndThinking(payload) {
                 }
             }
         } catch {
-            // thinking 提取失败，忽略
+            // thinking Ripping failed, Ignore
         }
     } catch {
         // ignore
@@ -457,8 +457,8 @@ function extractTextAndThinking(payload) {
 }
 
 /**
- * 从响应体 Buffer 中提取最终 AI 文本和 thinking
- * @param {Buffer} bodyBuffer - 响应体 Buffer
+ * From Response Buffer _Other Organiser AI Text and thinking
+ * @param {Buffer} bodyBuffer - Response Buffer
  * @returns {{text: string, reasoning: string}}
  */
 function getFinalAiTextFromResponse(bodyBuffer) {
@@ -468,7 +468,7 @@ function getFinalAiTextFromResponse(bodyBuffer) {
     let bestText = '';
     let bestThinking = '';
 
-    // 遍历所有 payload，保留最长的 text 和对应的 thinking
+    // All over. payload, Keep the longest text And the corresponding one. thinking
     for (const payload of payloads) {
         const { text, thinking } = extractTextAndThinking(payload);
         if (text.length > bestText.length) {
@@ -477,7 +477,7 @@ function getFinalAiTextFromResponse(bodyBuffer) {
         }
     }
 
-    // 如果 extractTextAndThinking 没找到（可能结构不匹配），fallback 到 collectRcTextsDeep
+    // If... extractTextAndThinking Not found (possibly not structured).),fallback Present. collectRcTextsDeep
     if (!bestText) {
         for (const payload of payloads) {
             const m = collectRcTextsDeep(payload);

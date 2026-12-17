@@ -1,5 +1,5 @@
 /**
- * @fileoverview Pool 模块聚合导出
+ * @fileoverview Pool Module Aggregation Export
  */
 
 export { Worker } from './Worker.js';

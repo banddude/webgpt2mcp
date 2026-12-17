@@ -22,7 +22,7 @@ if (!(process.platform in OS_MAP)) {
     throw new UnsupportedOS(`OS ${process.platform} is not supported`);
 }
 export const OS_NAME = OS_MAP[process.platform];
-// [PATCH] Portable Mode: 优先使用项目目录下的 camoufox 文件夹
+// [PATCH] Portable Mode: Prefer to items under the item directory camoufox Folder
 const localInstallDir = path.join(process.cwd(), "camoufox");
 export const INSTALL_DIR = fs.existsSync(localInstallDir) ? localInstallDir : userCacheDir("camoufox");
 //export const INSTALL_DIR = userCacheDir("camoufox");

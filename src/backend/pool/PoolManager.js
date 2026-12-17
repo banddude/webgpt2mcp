@@ -1,6 +1,6 @@
 /**
- * @fileoverview PoolManager 类
- * @description 管理浏览器实例的初始化和显式控制
+ * @fileoverview PoolManager Category
+ * @description Manage Initial and Visible Controls for Browser Examples
  */
 
 import { logger } from '../../utils/logger.js';
@@ -8,11 +8,11 @@ import { registry } from '../registry.js';
 import { Worker } from './Worker.js';
 
 /**
- * PoolManager 类 - 管理 Worker 池
+ * PoolManager Category - management Worker Ike.
  */
 export class PoolManager {
     /**
-     * @param {object} config - 全局配置
+     * @param {object} config - Global Configuration
      */
     constructor(config) {
         this.config = config;
@@ -21,7 +21,7 @@ export class PoolManager {
     }
 
     /**
-     * 初始化所有 Worker
+     * Initialize All Worker
      */
     /**
      * One-shot mode (Mike, 2026-09-17): close every browser after a call so nothing
@@ -45,50 +45,50 @@ export class PoolManager {
     async initAll() {
         if (this.initialized) return;
 
-        // 先加载所有适配器
+        // Load all adapters first.
         await registry.loadAll();
 
-        // 注入适配器配置（用于模型过滤）
+        // Injecting adapter configuration (for model filtering))
         const adapterConfig = this.config.backend?.adapter || {};
         registry.setAdapterConfig(adapterConfig);
 
-        // 解析登录模式参数
+        // Parsing login mode parameters
         let loginWorkerName = null;
         const loginArg = process.argv.find(arg => arg.startsWith('-login'));
         const isLoginMode = !!loginArg;
         if (loginArg && loginArg.includes('=')) {
             loginWorkerName = loginArg.split('=')[1];
-            logger.info('工作池', `登录模式: 仅初始化 Worker "${loginWorkerName}"`);
+            logger.info('worker pool', `login mode: Initialize only Worker "${loginWorkerName}"`);
         } else if (isLoginMode) {
             loginWorkerName = this.config.backend.pool.workers[0]?.name || null;
-            logger.info('工作池', `登录模式: 仅初始化第一个 Worker "${loginWorkerName}"`);
+            logger.info('worker pool', `login mode: Initialize only the first Worker "${loginWorkerName}"`);
         }
 
         const workerConfigs = this.config.backend.pool.workers;
 
         if (isLoginMode) {
-            logger.info('工作池', `登录模式: 从 ${workerConfigs.length} 个 Worker 中筛选...`);
+            logger.info('worker pool', `login mode: from ${workerConfigs.length} individual Worker Filtering...`);
         } else {
-            logger.info('工作池', `正在初始化 ${workerConfigs.length} 个 Worker...`);
+            logger.info('worker pool', `Initializing ${workerConfigs.length} individual Worker...`);
         }
 
-        // 过滤并创建 Worker 实例
+        // Filter and Create Worker instance
         const validWorkers = [];
         for (const workerConfig of workerConfigs) {
             if (isLoginMode && workerConfig.name !== loginWorkerName) {
-                logger.debug('工作池', `[${workerConfig.name}] 跳过 (不匹配登录目标)`);
+                logger.debug('worker pool', `[${workerConfig.name}] Skip (Do not match login target)`);
                 continue;
             }
 
             if (workerConfig.type !== 'merge' && !registry.hasAdapter(workerConfig.type)) {
-                logger.error('工作池', `Worker [${workerConfig.name}] 的类型 "${workerConfig.type}" 无对应适配器，跳过`);
+                logger.error('worker pool', `Worker [${workerConfig.name}] Type "${workerConfig.type}" No matching adapter. Skip.`);
                 continue;
             }
 
             if (workerConfig.type === 'merge') {
                 const invalidTypes = (workerConfig.mergeTypes || []).filter(t => !registry.hasAdapter(t));
                 if (invalidTypes.length > 0) {
-                    logger.error('工作池', `Worker [${workerConfig.name}] 的 mergeTypes 包含无效类型: ${invalidTypes.join(', ')}`);
+                    logger.error('worker pool', `Worker [${workerConfig.name}]  mergeTypes Include invalid type: ${invalidTypes.join(', ')}`);
                     continue;
                 }
             }
@@ -98,10 +98,10 @@ export class PoolManager {
 
         if (isLoginMode && validWorkers.length === 0) {
             const availableNames = workerConfigs.map(w => w.name).join(', ');
-            throw new Error(`登录模式未找到 Worker "${loginWorkerName}"。可用的 Worker: ${availableNames}`);
+            throw new Error(`Login mode not found Worker "${loginWorkerName}". Available Worker: ${availableNames}`);
         }
 
-        // 按 userDataDir 分组
+        // Press userDataDir Group
         const browserMap = new Map();
 
         for (const worker of validWorkers) {
@@ -112,13 +112,13 @@ export class PoolManager {
                     const workerProxy = JSON.stringify(worker.proxyConfig || null);
                     const existingProxy = JSON.stringify(existing.proxyConfig || null);
                     if (workerProxy !== existingProxy) {
-                        logger.warn('工作池', `[${worker.name}] 代理配置与 [${existing.firstWorkerName}] 不一致，将使用后者的配置`);
+                        logger.warn('worker pool', `[${worker.name}] Proxy Configuration and [${existing.firstWorkerName}] Inconsistent, the latter configuration will be used`);
                     }
 
-                    logger.debug('工作池', `[${worker.name}] 将与其他 Worker 共享浏览器 (${worker.userDataDir})`);
+                    logger.debug('worker pool', `[${worker.name}] Will be with other Worker Shared Browser (${worker.userDataDir})`);
                     await worker.init(existing.browser);
 
-                    // 建立共享关系：设置所有者引用，并添加到所有者的共享列表
+                    // Create a shared relationship: set owner references and add to owner 's shared list
                     worker._browserOwner = existing.ownerWorker;
                     existing.ownerWorker._sharedWorkers.push(worker);
                 } else {
@@ -127,26 +127,26 @@ export class PoolManager {
                         browser: worker.browser,
                         proxyConfig: worker.proxyConfig,
                         firstWorkerName: worker.name,
-                        ownerWorker: worker  // 保存所有者 Worker 引用
+                        ownerWorker: worker  // Save Owner Worker References
                     });
                 }
 
                 this.workers.push(worker);
             } catch (e) {
-                logger.error('工作池', `[${worker.name}] 初始化失败，跳过该 Worker`, { error: e.message });
+                logger.error('worker pool', `[${worker.name}] Initialization failed, skipping the Worker`, { error: e.message });
             }
         }
 
         if (this.workers.length === 0) {
-            throw new Error('所有 Worker 初始化都失败了，无法启动服务');
+            throw new Error('All Worker The initialization failed to start the service.');
         }
 
         this.initialized = true;
-        logger.info('工作池', `工作池初始化完成，共 ${this.workers.length} 个 Worker 就绪 (${browserMap.size} 个浏览器实例)`);
+        logger.info('worker pool', `Initialization of work pool completed, total ${this.workers.length} individual Worker Ready (${browserMap.size} instance of a browser)`);
     }
 
     /**
-     * 获取所有模型列表
+     * Get All Model Lists
      */
     getModels() {
         const allModels = [];
@@ -166,19 +166,19 @@ export class PoolManager {
     }
 
     /**
-     * 获取指定实例的 Cookies
+     * Gets specified instance(s) Cookies
      */
     async getCookies(instanceName, domain) {
         let worker;
         if (instanceName) {
             worker = this.workers.find(w => w.instanceName === instanceName);
             if (!worker) {
-                throw new Error(`浏览器实例不存在: ${instanceName}`);
+                throw new Error(`The browser instance does not exist: ${instanceName}`);
             }
         } else {
             worker = this.workers[0];
             if (!worker) {
-                throw new Error('工作池中没有可用的 Worker');
+                throw new Error('No work pool available Worker');
             }
         }
 
@@ -187,7 +187,7 @@ export class PoolManager {
     }
 
     /**
-     * 触发所有 merge Worker 的监控导航
+     * Trigger All merge Worker Monitored Navigation
      */
     async navigateToMonitor() {
         for (const worker of this.workers) {
@@ -198,7 +198,7 @@ export class PoolManager {
     }
 
     /**
-     * 获取第一个 Worker 的 page
+     * Get first Worker  page
      */
     getFirstPage() {
         return this.workers[0]?.page || null;

@@ -1,14 +1,14 @@
 /**
- * @fileoverview Cloudflare 验证绕过工具
- * 提供通用的 Cloudflare Turnstile 验证码点击功能
+ * @fileoverview Cloudflare Validation around tool
+ * Provision of generic Cloudflare Turnstile Authentication Code Click function
  */
 
 import { sleep, safeClick } from '../engine/utils.js';
 import { logger } from '../../utils/logger.js';
 
 /**
- * 递归查找具有 shadowRootUnl 的子元素
- * @param {ElementHandle} hostHandle - 宿主元素句柄
+ * Recursively search with shadowRootUnl Sub-elements
+ * @param {ElementHandle} hostHandle - Host element handle
  * @returns {Promise<ElementHandle|null>}
  */
 async function findElementWithShadowRoot(hostHandle) {
@@ -23,16 +23,16 @@ async function findElementWithShadowRoot(hostHandle) {
 }
 
 /**
- * 通用 Cloudflare Turnstile 验证码点击器
+ * Universal Cloudflare Turnstile Authentication Code Clicker
  * 
- * 支持穿透多层 closed shadow-root 和 iframe 找到并点击 checkbox
+ * Supporting penetration through multiple layers closed shadow-root and iframe Find & Click checkbox
  * 
- * @param {Page} page - Playwright page 对象
- * @param {string} hostSelector - 宿主元素选择器，如 '#example-container5' 或 '.cf-turnstile'
- * @param {object} [options={}] - 配置选项
- * @param {number} [options.timeout=10000] - 等待超时时间
- * @param {number} [options.waitAfterClick=5000] - 点击后等待时间
- * @param {object} [options.meta={}] - 日志元数据
+ * @param {Page} page - Playwright page Object
+ * @param {string} hostSelector - host element selector, e. g. '#example-container5' or '.cf-turnstile'
+ * @param {object} [options={}] - Configure Options
+ * @param {number} [options.timeout=10000] - Waiting for overtime
+ * @param {number} [options.waitAfterClick=5000] - Waiting time after clicking
+ * @param {object} [options.meta={}] - log metadata
  * @returns {Promise<{success: boolean, error?: string}>}
  */
 export async function clickTurnstile(page, hostSelector, options = {}) {
@@ -43,43 +43,43 @@ export async function clickTurnstile(page, hostSelector, options = {}) {
     } = options;
 
     try {
-        // 1. 获取宿主元素
-        logger.info('人机盾', '正在查找宿主元素...', meta);
+        // 1. Fetch host elements
+        logger.info('Human shields', 'Searching for host elements...', meta);
         const hostLocator = page.locator(hostSelector).first();
 
         await hostLocator.waitFor({ state: 'visible', timeout });
         const hostHandle = await hostLocator.elementHandle();
 
         if (!hostHandle) {
-            return { success: false, error: '无法获取宿主元素句柄' };
+            return { success: false, error: 'Unable to retrieve host element handle' };
         }
 
-        // 2. 查找有 shadowRootUnl 的子元素
-        logger.info('人机盾', '正在查找 shadowRootUnl 子元素...', meta);
+        // 2. Find There shadowRootUnl Sub-elements
+        logger.info('Human shields', 'Looking for shadowRootUnl Sub-elements...', meta);
         const childWithShadowHandle = await findElementWithShadowRoot(hostHandle);
         const childElement = childWithShadowHandle.asElement();
 
         if (!childElement) {
-            return { success: false, error: '未找到有 shadowRootUnl 的子元素' };
+            return { success: false, error: 'I didn\'t find any. shadowRootUnl Sub-elements' };
         }
 
-        logger.debug('人机盾', '找到 shadowRootUnl 子元素', meta);
+        logger.debug('Human shields', 'Found it. shadowRootUnl Sub-elements', meta);
 
-        // 3. 获取第一层 shadow-root 并找到 iframe
+        // 3. Get the first floor. shadow-root And find it. iframe
         const shadowRootHandle = await childElement.evaluateHandle(el => el.shadowRootUnl);
         const iframeHandle = await shadowRootHandle.evaluateHandle(root => root?.querySelector('iframe'));
         const iframeElement = iframeHandle.asElement();
 
         if (!iframeElement) {
-            return { success: false, error: '第一层 shadow-root 内未找到 iframe' };
+            return { success: false, error: 'First floor shadow-root Unfinished iframe' };
         }
 
-        logger.debug('人机盾', '找到 iframe，正在进入...', meta);
+        logger.debug('Human shields', 'Found it. iframe, Entering....', meta);
 
-        // 4. 获取 iframe 的 contentFrame
+        // 4. get iframe  contentFrame
         const frame = await iframeElement.contentFrame();
 
-        // 辅助函数：坐标点击
+        // Auxiliary function: Coordinate click
         const clickByCoordinates = async () => {
             const box = await iframeElement.boundingBox();
             if (!box) return false;
@@ -89,21 +89,21 @@ export async function clickTurnstile(page, hostSelector, options = {}) {
             await page.mouse.move(checkboxX, checkboxY, { steps: 10 });
             await sleep(300, 500);
             await page.mouse.click(checkboxX, checkboxY);
-            logger.info('人机盾', '我是人类！ (坐标模式)', meta);
+            logger.info('Human shields', 'I\'m human.! (Coordinate Mode)', meta);
             return true;
         };
 
         if (!frame) {
-            logger.warn('人机盾', '无法获取 iframe contentFrame，尝试坐标点击...', meta);
+            logger.warn('Human shields', 'Unable to access iframe contentFrame, Try Coordinate Click...', meta);
             if (await clickByCoordinates()) {
                 await sleep(waitAfterClick, waitAfterClick + 3000);
                 return { success: true };
             }
-            return { success: false, error: '无法获取 iframe 边界框' };
+            return { success: false, error: 'Unable to access iframe Boundary Border' };
         }
 
-        // 5. 在 iframe 内查找有 shadowRootUnl 的元素
-        logger.debug('人机盾', '正在查找 iframe 内的 shadow-root...', meta);
+        // 5. Yes. iframe Inner search available shadowRootUnl Elements
+        logger.debug('Human shields', 'Looking for iframe Inside shadow-root...', meta);
         await sleep(1000, 2000);
 
         const bodyWithShadowHandle = await frame.evaluateHandle(() => {
@@ -120,17 +120,17 @@ export async function clickTurnstile(page, hostSelector, options = {}) {
 
         const bodyElement = bodyWithShadowHandle.asElement();
         if (!bodyElement) {
-            logger.warn('人机盾', 'iframe 内未找到 shadowRootUnl 元素，尝试坐标点击...', meta);
+            logger.warn('Human shields', 'iframe Unfinished shadowRootUnl Elements, try coordinate clicks...', meta);
             if (await clickByCoordinates()) {
                 await sleep(waitAfterClick, waitAfterClick + 3000);
                 return { success: true };
             }
-            return { success: false, error: 'iframe 内未找到有 shadowRootUnl 的元素' };
+            return { success: false, error: 'iframe Not found inside shadowRootUnl Elements' };
         }
 
-        logger.debug('人机盾', '找到 iframe 内的 shadowRootUnl 宿主', meta);
+        logger.debug('Human shields', 'Found it. iframe Inside shadowRootUnl Host', meta);
 
-        // 6. 获取 iframe 内部的 shadow-root 并查找 checkbox
+        // 6. get iframe Inside. shadow-root and find checkbox
         const innerShadowRootHandle = await bodyElement.evaluateHandle(el => el.shadowRootUnl);
         const checkboxHandle = await innerShadowRootHandle.evaluateHandle(root => {
             if (!root) return null;
@@ -141,24 +141,24 @@ export async function clickTurnstile(page, hostSelector, options = {}) {
 
         const checkboxElement = checkboxHandle.asElement();
         if (!checkboxElement) {
-            logger.warn('人机盾', 'shadow-root 内未找到 checkbox，尝试坐标点击...', meta);
+            logger.warn('Human shields', 'shadow-root Unfinished checkbox, Try Coordinate Click...', meta);
             if (await clickByCoordinates()) {
                 await sleep(waitAfterClick, waitAfterClick + 3000);
                 return { success: true };
             }
-            return { success: false, error: 'iframe shadow-root 内未找到 checkbox' };
+            return { success: false, error: 'iframe shadow-root Unfinished checkbox' };
         }
 
-        // 7. 直接点击 checkbox
-        logger.info('人机盾', '找到 checkbox，正在点击...', meta);
+        // 7. Direct Click checkbox
+        logger.info('Human shields', 'Found it. checkbox, Clicking...', meta);
         await safeClick(page, checkboxElement, { bias: 'random' });
-        logger.info('人机盾', '我是人类！(元素模式)', meta);
+        logger.info('Human shields', 'I\'m human.!(Element Mode)', meta);
 
         await sleep(waitAfterClick, waitAfterClick + 3000);
         return { success: true };
 
     } catch (err) {
-        logger.error('人机盾', `点击失败: ${err.message}`, meta);
+        logger.error('Human shields', `Click Failed: ${err.message}`, meta);
         return { success: false, error: err.message };
     }
 }

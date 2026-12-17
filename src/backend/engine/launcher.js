@@ -1,11 +1,11 @@
 /**
- * @fileoverview 浏览器启动与生命周期管理
- * @description 负责启动 Camoufox（Playwright 内核）、注入指纹与代理，并在进程退出时做资源清理。
- *              导航和预热行为由工作池负责，本模块只负责启动浏览器。
+ * @fileoverview Browser Launch and Life Cycle Management
+ * @description I'm in charge of starting. Camoufox(Playwright kernels, fingerprints and agents, and resource clean-up when process exits.
+ *              The navigation and preheat behaviour is performed by the work pool, and this module only activates the browser.
  *
- * 约定：
- * - 登录模式会尽量保留 Profile（用户数据目录）
- * - 清理采用三级退出：Playwright close -> SIGTERM -> SIGKILL
+ * A promise.:
+ * - Login mode will be kept as much as possible Profile(User Data Catalogue)
+ * - Clean-up with Level 3 exit:Playwright close -> SIGTERM -> SIGKILL
  */
 
 import { Camoufox } from 'camoufox-js';
@@ -20,37 +20,37 @@ import { logger } from '../../utils/logger.js';
 import { getBrowserProxy, cleanupProxy } from '../../utils/proxy.js';
 import { cleanupStaleFirefoxProfileLock } from './profile-lock.js';
 
-// 全局状态：用于在登录模式下管理残留进程与复用上下文
+// Global status: used to manage residual process and reuse context under login mode
 let globalBrowserProcess = null;
-let globalContext = null; // 替代 globalBrowser
+let globalContext = null; // Alternative globalBrowser
 
 /**
- * 清理浏览器资源和进程
- * 实现三级退出机制: Playwright close -> SIGTERM -> SIGKILL
+ * Clear browser resources and processes
+ * Achieving a three-tier exit mechanism: Playwright close -> SIGTERM -> SIGKILL
  * @returns {Promise<void>}
  */
 export async function cleanup() {
 
-    // Level 1: 通过 Playwright 协议优雅关闭 Context，保存 Profile
+    // Level 1: Pass. Playwright The protocol's off with grace. Context, Save Profile
     if (globalContext) {
         try {
-            logger.debug('浏览器', '正在断开远程调试连接并保存 Profile...');
+            logger.debug('browser', 'Disconnecting remote debugging connection and saving Profile...');
             await globalContext.close();
             globalContext = null;
-            logger.debug('浏览器', '已关闭浏览器上下文');
+            logger.debug('browser', 'Closed Browser Context');
         } catch (e) {
-            logger.warn('浏览器', `关闭上下文失败: ${e.message}`);
+            logger.warn('browser', `Failed to close context: ${e.message}`);
         }
     }
 
-    // Level 2 & 3: 处理残留进程 (主要用于登录模式)
+    // Level 2 & 3: Residual process (Mainly for login mode)
     if (globalBrowserProcess && !globalBrowserProcess.killed) {
-        logger.info('浏览器', '正在终止浏览器进程...');
+        logger.info('browser', 'Aborting browser process...');
         try {
-            // Level 2: 发送 SIGTERM (软杀)
+            // Level 2: Send SIGTERM (Softly kill.)
             globalBrowserProcess.kill('SIGTERM');
 
-            // 等待进程退出
+            // Waiting for process to exit
             const start = Date.now();
             while (Date.now() - start < 2000) {
                 try {
@@ -62,26 +62,26 @@ export async function cleanup() {
             }
         } catch (e) { }
 
-        // Level 3: 强制查杀 (SIGKILL)
+        // Level 3: Forced murder. (SIGKILL)
         try {
             process.kill(globalBrowserProcess.pid, 0);
-            logger.debug('浏览器', '浏览器进程无响应，执行强制终止 (SIGKILL)...');
+            logger.debug('browser', 'Browser process unresponsive. Execute mandatory termination (SIGKILL)...');
             process.kill(-globalBrowserProcess.pid, 'SIGKILL');
         } catch (e) { }
 
         globalBrowserProcess = null;
-        logger.info('浏览器', '浏览器进程已终止');
+        logger.info('browser', 'Browser process terminated');
     }
 
-    // 清理代理
+    // Cleanup agent
     await cleanupProxy();
 }
 
-// 防止重复注册
+// Prevention of duplicate registration
 let signalHandlersRegistered = false;
 
 /**
- * 注册进程退出信号处理
+ * Registration process exit signal processing
  * @private
  */
 function registerCleanupHandlers() {
@@ -105,20 +105,20 @@ function registerCleanupHandlers() {
 }
 
 /**
- * 获取当前操作系统名称
- * 将 Node.js 的 platform 转换为 Camoufox/FingerprintGenerator 支持的格式
+ * Fetch current operating system name
+ * Yes, sir. Node.js  platform Convert to Camoufox/FingerprintGenerator Supported Format
  */
 function getCurrentOS() {
     const platform = os.platform();
     if (platform === 'win32') return 'windows';
     if (platform === 'darwin') return 'macos';
-    // 其他情况默认为 linux
+    // Other information defaults to linux
     return 'linux';
 }
 
 /**
- * 获取 WebGL 平台标识
- * 将操作系统名称转换为 sampleWebGL 支持的格式
+ * get WebGL Platform identification
+ * Convert operating system name to sampleWebGL Supported Format
  */
 function getWebGLPlatform(osName) {
     if (osName === 'windows') return 'win';
@@ -127,11 +127,11 @@ function getWebGLPlatform(osName) {
 }
 
 /**
- * 获取或生成持久化指纹 (含 WebGL 配置校验)
- * @param {string} filePath - JSON文件保存路径
+ * Retrieving or generating persistent fingerprints (Ham WebGL Configure Verification)
+ * @param {string} filePath - JSON File Save Path
  */
 async function getPersistentFingerprint(filePath) {
-    // 确保 data 目录存在
+    // Ensure data Directory Exists
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
@@ -143,38 +143,38 @@ async function getPersistentFingerprint(filePath) {
     const currentOS = getCurrentOS();
     const targetWebGLOS = getWebGLPlatform(currentOS);
 
-    // 1. 尝试读取现有指纹
+    // 1. Try reading existing fingerprints
     if (fs.existsSync(filePath)) {
         try {
             const fileContent = fs.readFileSync(filePath, 'utf8');
             fingerprintData = JSON.parse(fileContent);
         } catch (e) {
-            logger.warn('浏览器', `指纹文件损坏: ${e.message}`);
+            logger.warn('browser', `Fingerprint file corrupted.: ${e.message}`);
         }
     }
 
-    // 2. 校验 WebGL 配置的有效性 (从 videoCard 读取)
+    // 2. Verify WebGL Validity of Configuration (from videoCard Read)
     if (fingerprintData?.videoCard?.['webGl:vendor'] && fingerprintData?.videoCard?.['webGl:renderer']) {
         const savedVendor = fingerprintData.videoCard['webGl:vendor'];
         const savedRenderer = fingerprintData.videoCard['webGl:renderer'];
         try {
-            // 拿着保存的配置，去数据库里"试探"一下是否存在
+            // Take the saved configuration and go to the database."Test."I'll see if it's there.
             await sampleWebGL(targetWebGLOS, savedVendor, savedRenderer);
 
-            // 如果没报错，说明配置有效，保留使用
+            // If there is no error, indicate that the configuration is valid and that it is retained.
             webglPair = [savedVendor, savedRenderer];
-            logger.debug('浏览器', `加载 WebGL 配置成功: ${savedRenderer}`);
+            logger.debug('browser', `load WebGL Configure successfully: ${savedRenderer}`);
         } catch (e) {
-            // 数据库里没找到 -> 配置失效
-            logger.warn('浏览器', `保存的 WebGL 配置与当前系统(${targetWebGLOS})不匹配，将重新生成`);
+            // It's not in the database. -> Configure Invalid
+            logger.warn('browser', `Saved WebGL Configure and Current System(${targetWebGLOS})If not matched, will recreate`);
             webglPair = null;
             shouldSave = true;
         }
     }
 
-    // 3. 如果指纹完全不存在，生成新的基础指纹
+    // 3. If the fingerprints don't exist at all, create a new base print.
     if (!fingerprintData) {
-        logger.info('浏览器', `正在为系统 [${currentOS}] 生成新指纹...`);
+        logger.info('browser', `I'm working on it. [${currentOS}] Generate new fingerprints...`);
         const generatorOptions = {
             browsers: ['firefox'],
             operatingSystems: [currentOS],
@@ -185,7 +185,7 @@ async function getPersistentFingerprint(filePath) {
         const generator = new FingerprintGenerator(generatorOptions);
         fingerprintData = generator.getFingerprint().fingerprint;
 
-        // 清洗 UA 版本
+        // Purge. UA Version
         if (fingerprintData.navigator) {
             let ua = fingerprintData.navigator.userAgent;
             const TARGET_VERSION = "135.0";
@@ -194,7 +194,7 @@ async function getPersistentFingerprint(filePath) {
             fingerprintData.navigator.userAgent = ua;
         }
 
-        // 清洗插件数据
+        // Clean Plugin Data
         if (fingerprintData.pluginsData) {
             fingerprintData.pluginsData.plugins = [];
             fingerprintData.pluginsData.mimeTypes = [];
@@ -203,14 +203,14 @@ async function getPersistentFingerprint(filePath) {
         shouldSave = true;
     }
 
-    // 4. 如果 WebGL 配置为空，重新生成
+    // 4. If... WebGL Configure & Empty, Regenerated
     if (!webglPair) {
         try {
-            logger.info('浏览器', `正在生成新的 WebGL 配置 (${targetWebGLOS})...`);
+            logger.info('browser', `Generating new WebGL configuration (${targetWebGLOS})...`);
             const webglData = await sampleWebGL(targetWebGLOS);
             webglPair = [webglData['webGl:vendor'], webglData['webGl:renderer']];
 
-            // 覆盖 videoCard
+            // Overwrite videoCard
             fingerprintData.videoCard = {
                 'webGl:vendor': webglPair[0],
                 'webGl:renderer': webglPair[1]
@@ -218,38 +218,38 @@ async function getPersistentFingerprint(filePath) {
 
             shouldSave = true;
         } catch (e) {
-            logger.error('浏览器', `致命错误：无法生成 WebGL 配置: ${e.message}`);
+            logger.error('browser', `Fatal error: Unable to generate WebGL configuration: ${e.message}`);
         }
     }
 
-    // 5. 如果 Canvas 噪点不存在，生成新的
+    // 5. If... Canvas Noise does not exist. Generate new
     if (fingerprintData.canvasOffset === undefined) {
         const offset = Math.floor(Math.random() * 41) - 20;
         fingerprintData.canvasOffset = offset;
-        logger.info('浏览器', `已生成 Canvas 噪点偏移: ${offset}`);
+        logger.info('browser', `Generated Canvas Noise Offset: ${offset}`);
         shouldSave = true;
     }
 
-    // 5. 如果有变动，保存回文件
+    // 5. If you change, save the file back.
     if (shouldSave) {
         fs.writeFileSync(filePath, JSON.stringify(fingerprintData, null, 2));
-        logger.info('浏览器', `指纹已更新并保存至: ${filePath}`);
+        logger.info('browser', `Fingerprint updated and saved to: ${filePath}`);
     }
 
     return fingerprintData;
 }
 
 /**
- * 启动浏览器实例 (仅负责启动，不负责导航和预热)
+ * Example to start browser (Only for start-up, not for navigation and preheat.)
  * 
- * 导航到目标页面、注册导航处理器、预热行为由工作池 (pool.js) 负责。
+ * Navigation to target page, registered navigation processor, preheat behaviour by working pool (pool.js) Responsible.
  * 
- * @param {object} config - 全局配置对象
- * @param {object} options - 启动选项
- * @param {string} options.userDataDir - 用户数据目录路径
- * @param {string} [options.userDataMark] - 用户数据目录标识 (用于日志显示)
- * @param {object} [options.proxyConfig] - Worker 级代理配置
- * @returns {Promise<{context: object, page: object}>} 浏览器上下文和初始页面
+ * @param {object} config - Global Configuration Object
+ * @param {object} options - Start Options
+ * @param {string} options.userDataDir - User Data Directory Path
+ * @param {string} [options.userDataMark] - User Data Catalogue Identification (Used for log display)
+ * @param {object} [options.proxyConfig] - Worker Tier-Agent Configuration
+ * @returns {Promise<{context: object, page: object}>} Browser context and initial page
  */
 export async function initBrowserBase(config, options = {}) {
     const {
@@ -258,23 +258,23 @@ export async function initBrowserBase(config, options = {}) {
         proxyConfig = null
     } = options;
 
-    // 日志标识 (优先使用实例名称)
-    const markLabel = instanceName || '默认';
+    // Log ID (Prefer instance names)
+    const markLabel = instanceName || 'default';
 
-    // 检测登录模式和 Xvfb 模式
+    // Test login mode and Xvfb Mode
     const isLoginMode = process.argv.some(arg => arg.startsWith('-login'));
     const isXvfbMode = process.env.XVFB_RUNNING === 'true';
     const headlessMode = config?.browser?.headless && !isLoginMode && !isXvfbMode;
 
-    // 如果配置了无头模式但被强制禁用，输出原因
+    // If headless mode is configured but disabled, cause of output
     if (config?.browser?.headless && !headlessMode) {
         const reasons = [];
-        if (isLoginMode) reasons.push('登录模式');
-        if (isXvfbMode) reasons.push('Xvfb 模式');
-        logger.info('浏览器', `[${markLabel}] 无头模式已被禁用 (${reasons.join(' + ')})`);
+        if (isLoginMode) reasons.push('login mode');
+        if (isXvfbMode) reasons.push('Xvfb Mode');
+        logger.info('browser', `[${markLabel}] Headless mode has been disabled (${reasons.join(' + ')})`);
     }
 
-    logger.info('浏览器', `[${markLabel}] 启动浏览器实例...`);
+    logger.info('browser', `[${markLabel}] Example to start browser...`);
 
     const browserConfig = config?.browser || {};
 
@@ -284,17 +284,17 @@ export async function initBrowserBase(config, options = {}) {
     try {
         const lockCleanup = cleanupStaleFirefoxProfileLock(userDataDir);
         if (lockCleanup.removed) {
-            logger.warn('浏览器', `[${markLabel}] 已清理残留的浏览器 Profile 锁 (PID ${lockCleanup.pid})`);
+            logger.warn('browser', `[${markLabel}] Cleared Residual Browser Profile Lock (PID ${lockCleanup.pid})`);
         }
     } catch (error) {
-        logger.warn('浏览器', `[${markLabel}] 检查浏览器 Profile 锁失败: ${error.message}`);
+        logger.warn('browser', `[${markLabel}] Check Browser Profile Lock failed: ${error.message}`);
     }
 
-    // 获取指纹对象（指纹文件放在对应的 userDataDir 内）
+    // Fingerprinting objects. userDataDir Internal)
     const fingerprintPath = path.join(userDataDir, 'fingerprint.json');
     const myFingerprint = await getPersistentFingerprint(fingerprintPath);
 
-    // 构造 Camoufox 启动选项
+    // Construct Camoufox Start Options
     const currentOS = getCurrentOS();
     const camoufoxLaunchOptions = {
         executable_path: browserConfig.path || undefined,
@@ -311,49 +311,49 @@ export async function initBrowserBase(config, options = {}) {
         humanize: browserConfig.humanizeCursor === 'camou',
         config: {
             forceScopeAccess: true,
-            // Canvas 抗指纹：注入固定噪点偏移
+            // Canvas Anti-fingerprints: injection of fixed noise offsets
             'canvas:aaOffset': myFingerprint.canvasOffset ?? 0,
             'canvas:aaCapOffset': true
         },
-        // 关闭动画减轻资源压力
+        // Close animation to reduce resource pressure
         firefox_user_prefs: {
-            // 禁用背景模糊滤镜 (高 CPU 消耗)
+            // Disable background blur filter (High CPU Consumption)
             'layout.css.backdrop-filter.enabled': false,
-            // 告诉网页用户倾向于减少动画 (触发网页自身的优化)
+            // Tell web users that they tend to reduce animation (Trigger the web page 's own optimization)
             'ui.prefersReducedMotion': 1,
-            // 站点隔离
+            // Site quarantine.
             ...(browserConfig.fission === false ? { 'fission.autostart': false } : {})
         }
     };
 
-    // 代理配置
+    // Proxy Configuration
     const proxyObj = await getBrowserProxy(proxyConfig);
     if (proxyObj) {
         camoufoxLaunchOptions.proxy = proxyObj;
     }
 
-    // 启动 Camoufox
+    // start Camoufox
     const context = await Camoufox(camoufoxLaunchOptions);
     globalContext = context;
 
-    // 构建状态描述
+    // Build Status Description
     const statusParts = [];
-    statusParts.push(`无头模式: ${headlessMode ? '是' : '否'}`);
-    if (proxyObj) statusParts.push('代理: 已配置');
-    logger.info('浏览器', `[${markLabel}] 浏览器已启动 (${statusParts.join(', ')})`);
+    statusParts.push(`Headless Mode: ${headlessMode? 'Yes.': 'Yes'}`);
+    if (proxyObj) statusParts.push('proxy: Configured');
+    logger.info('browser', `[${markLabel}] Browser started (${statusParts.join(', ')})`);
 
-    // 注册清理处理器
+    // Register Cleaning Processor
     registerCleanupHandlers();
 
-    // 注册断开连接事件（不再自动退出进程，由 Worker 决定后续行为）
+    // Register disconnection event (no longer automatically exit process, by Worker Decision on follow-up)
     context.on('close', async () => {
-        logger.warn('浏览器', `[${markLabel}] 浏览器已断开连接`);
-        // 清理全局状态，但不退出进程
+        logger.warn('browser', `[${markLabel}] Browser disconnected`);
+        // Clear global state but do not quit process
         globalContext = null;
         globalBrowserProcess = null;
     });
 
-    // 获取或创建 Page
+    // Get or create Page
     let page;
     const existingPages = context.pages();
     if (existingPages.length > 0) {
@@ -362,28 +362,28 @@ export async function initBrowserBase(config, options = {}) {
         page = await context.newPage();
     }
 
-    // 强制刷新视口大小 (使用指纹中的屏幕尺寸)
+    // Force refreshing view size (Use screen size in fingerprints)
     const screenWidth = myFingerprint.screen?.availWidth || 1366;
     const screenHeight = myFingerprint.screen?.availHeight || 768;
     await page.setViewportSize({ width: screenWidth, height: screenHeight });
 
-    // CSS 性能优化注入
+    // CSS Optimised infusion of performance
     const cssInjectConfig = browserConfig.cssInject || {};
     const cssToInject = [];
 
     if (cssInjectConfig.animation) {
         cssToInject.push(`
             *, *::before, *::after {
-                /* 过渡和关键帧动画 */
+                /* Transition and key frame animation */
                 transition: none !important;
                 animation: none !important;
                 transition-property: none !important;
                 
-                /* 平滑滚动 */
+                /* Smooth Scrolling */
                 scroll-behavior: auto !important;
             }
             
-            /* transform 动画 */
+            /* transform Animation */
             *:not(dummy-selector) {
                 transition-duration: 0s !important;
                 animation-duration: 0s !important;
@@ -413,7 +413,7 @@ export async function initBrowserBase(config, options = {}) {
         `);
     }
 
-    // 只有当至少一个开关启用时才进行注入，防止影响浏览器指纹
+    // Injection only when at least one switch is enabled to prevent influence on browser fingerprints
     if (cssToInject.length > 0) {
         const cssString = cssToInject.join('\n');
         await context.addInitScript(`
@@ -430,18 +430,18 @@ export async function initBrowserBase(config, options = {}) {
             })();
         `);
         const enabledFeatures = [];
-        if (cssInjectConfig.animation) enabledFeatures.push('动画禁用');
-        if (cssInjectConfig.filter) enabledFeatures.push('滤镜禁用');
-        if (cssInjectConfig.font) enabledFeatures.push('字体优化');
-        logger.info('浏览器', `[${markLabel}] CSS 注入已启用: ${enabledFeatures.join(', ')}`);
+        if (cssInjectConfig.animation) enabledFeatures.push('Animation disabled');
+        if (cssInjectConfig.filter) enabledFeatures.push('Filter disabled');
+        if (cssInjectConfig.font) enabledFeatures.push('Font Optimization');
+        logger.info('browser', `[${markLabel}] CSS Injection enabled: ${enabledFeatures.join(', ')}`);
     }
 
-    // 返回 context 和 page（导航、预热、cursor 初始化由工作池负责）
+    // Back context and page(Navigation, preheat,cursor Initialization is done by the work pool.)
     return {
         context,
         page
     };
 }
 
-// 导出工具函数供 pool.js 使用
+// Export Tool Functions for pool.js use
 export { createCursor, getRealViewport, clamp, random, sleep };

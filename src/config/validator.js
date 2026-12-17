@@ -1,40 +1,40 @@
 /**
- * @fileoverview 配置校验模块
- * @description 对前端提交的配置进行严格校验
+ * @fileoverview Configure Validation Module
+ * @description Strict verification of the configuration submitted at the front end
  */
 
 import { registry } from '../backend/registry.js';
 
 /**
- * 校验 Server 配置
- * @param {object} data - 服务器配置
+ * Verify Server configuration
+ * @param {object} data - Server Configuration
  * @returns {{valid: boolean, errors: string[]}}
  */
 export function validateServerConfig(data) {
     const errors = [];
 
-    // 端口校验
+    // Port Verification
     if (data.port !== undefined) {
         if (typeof data.port !== 'number' || !Number.isInteger(data.port)) {
-            errors.push('port 必须是整数');
+            errors.push('port Must be the integer.');
         } else if (data.port < 1 || data.port > 65535) {
-            errors.push('port 必须在 1-65535 范围内');
+            errors.push('port It has to be. 1-65535 Scope');
         }
     }
 
-    // Auth Token 校验：允许留空，但非空时必须至少 10 个字符
+    // Auth Token Verification: Space is allowed, but at least when not available 10 Characters
     if (data.authToken !== undefined) {
         if (typeof data.authToken !== 'string') {
-            errors.push('authToken 必须是字符串');
+            errors.push('authToken must be a string');
         } else if (data.authToken.length > 0 && data.authToken.length < 10) {
-            errors.push('authToken 如果设置则必须至少 10 个字符，或留空');
+            errors.push('authToken If setup must at least 10 character, or leave empty');
         }
     }
 
-    // Log Level 校验
+    // Log Level Verify
     if (data.logLevel !== undefined) {
         if (!['debug', 'info', 'warn', 'error'].includes(data.logLevel)) {
-            errors.push('logLevel 必须是 debug、info、warn 或 error');
+            errors.push('logLevel It must be. debug, info, warn or error');
         }
     }
 
@@ -47,41 +47,41 @@ export function validateServerConfig(data) {
 }
 
 /**
- * 校验 Browser 配置
- * @param {object} data - 浏览器配置
+ * Verify Browser configuration
+ * @param {object} data - Browser Configuration
  * @returns {{valid: boolean, errors: string[]}}
  */
 export function validateBrowserConfig(data) {
     const errors = [];
 
-    // Path 校验（可选，字符串）
+    // Path Verify (optional, string))
     if (data.path !== undefined && typeof data.path !== 'string') {
-        errors.push('path 必须是字符串');
+        errors.push('path must be a string');
     }
 
-    // Headless 校验
+    // Headless Verify
     if (data.headless !== undefined && typeof data.headless !== 'boolean') {
-        errors.push('headless 必须是布尔值');
+        errors.push('headless It must be a boolean value.');
     }
 
-    // Fission 校验
+    // Fission Verify
     if (data.fission !== undefined && typeof data.fission !== 'boolean') {
-        errors.push('fission 必须是布尔值');
+        errors.push('fission It must be a boolean value.');
     }
 
-    // Proxy 校验
+    // Proxy Verify
     if (data.proxy) {
         if (data.proxy.enable !== undefined && typeof data.proxy.enable !== 'boolean') {
-            errors.push('proxy.enable 必须是布尔值');
+            errors.push('proxy.enable It must be a boolean value.');
         }
         if (data.proxy.type !== undefined && !['http', 'socks5'].includes(data.proxy.type)) {
-            errors.push('proxy.type 必须是 http 或 socks5');
+            errors.push('proxy.type It must be. http or socks5');
         }
         if (data.proxy.port !== undefined) {
             if (typeof data.proxy.port !== 'number' || !Number.isInteger(data.proxy.port)) {
-                errors.push('proxy.port 必须是整数');
+                errors.push('proxy.port Must be the integer.');
             } else if (data.proxy.port < 1 || data.proxy.port > 65535) {
-                errors.push('proxy.port 必须在 1-65535 范围内');
+                errors.push('proxy.port It has to be. 1-65535 Scope');
             }
         }
     }
@@ -90,110 +90,110 @@ export function validateBrowserConfig(data) {
 }
 
 /**
- * 校验 Instances 配置
- * @param {object[]} data - 实例配置列表
+ * Verify Instances configuration
+ * @param {object[]} data - Example Configuration List
  * @returns {{valid: boolean, errors: string[]}}
  */
 export function validateInstancesConfig(data) {
     const errors = [];
 
     if (!Array.isArray(data)) {
-        return { valid: false, errors: ['instances 必须是数组'] };
+        return { valid: false, errors: ['instances It must be an array.'] };
     }
 
     if (data.length === 0) {
-        return { valid: false, errors: ['instances 不能为空'] };
+        return { valid: false, errors: ['instances Can\'t be empty.'] };
     }
 
     const instanceNames = new Set();
     const workerNames = new Set();
 
-    // 获取有效的适配器类型列表
+    // Get a list of valid adapters types
     const validAdapterTypes = new Set(registry.getAdapterIds());
-    validAdapterTypes.add('merge'); // merge 是特殊类型
+    validAdapterTypes.add('merge'); // merge It's a special type.
 
     for (let i = 0; i < data.length; i++) {
         const inst = data[i];
         const prefix = `instances[${i}]`;
 
-        // Instance 名称校验
+        // Instance Name Verification
         if (!inst.name || typeof inst.name !== 'string') {
-            errors.push(`${prefix}: name 是必填字段且必须是字符串`);
+            errors.push(`${prefix}: name is a mandatory field and must be a string`);
         } else if (inst.name.trim() === '') {
-            errors.push(`${prefix}: name 不能为空`);
+            errors.push(`${prefix}: name Can't be empty.`);
         } else if (instanceNames.has(inst.name)) {
-            errors.push(`${prefix}: Instance 名称 "${inst.name}" 重复`);
+            errors.push(`${prefix}: Instance name "${inst.name}" Repeat`);
         } else {
             instanceNames.add(inst.name);
         }
 
-        // userDataMark 校验（可选，可为空）
+        // userDataMark Validation (optional, empty))
         if (inst.userDataMark !== undefined && inst.userDataMark !== null && inst.userDataMark !== '') {
             if (typeof inst.userDataMark !== 'string') {
-                errors.push(`${prefix}: userDataMark 必须是字符串`);
+                errors.push(`${prefix}: userDataMark must be a string`);
             } else if (!/^[a-zA-Z0-9_-]+$/.test(inst.userDataMark)) {
-                errors.push(`${prefix}: userDataMark 只能包含字母、数字、下划线和连字符`);
+                errors.push(`${prefix}: userDataMark Only letters, numbers, underlineds and hyphens can be included`);
             }
         }
 
-        // Proxy 校验（可选）
+        // Proxy Validation (optional))
         if (inst.proxy) {
             if (inst.proxy.enable !== undefined && typeof inst.proxy.enable !== 'boolean') {
-                errors.push(`${prefix}.proxy: enable 必须是布尔值`);
+                errors.push(`${prefix}.proxy: enable It must be a boolean value.`);
             }
             if (inst.proxy.type !== undefined && !['http', 'socks5'].includes(inst.proxy.type)) {
-                errors.push(`${prefix}.proxy: type 必须是 http 或 socks5`);
+                errors.push(`${prefix}.proxy: type It must be. http or socks5`);
             }
             if (inst.proxy.port !== undefined) {
                 if (typeof inst.proxy.port !== 'number') {
-                    errors.push(`${prefix}.proxy: port 必须是数字`);
+                    errors.push(`${prefix}.proxy: port It has to be numbers.`);
                 } else if (inst.proxy.port < 1 || inst.proxy.port > 65535) {
-                    errors.push(`${prefix}.proxy: port 必须在 1-65535 范围内`);
+                    errors.push(`${prefix}.proxy: port It has to be. 1-65535 Scope`);
                 }
             }
         }
 
-        // Workers 校验
+        // Workers Verify
         if (!inst.workers || !Array.isArray(inst.workers)) {
-            errors.push(`${prefix}: workers 是必填字段且必须是数组`);
+            errors.push(`${prefix}: workers is a mandatory field and must be an array`);
         } else if (inst.workers.length === 0) {
-            errors.push(`${prefix}: workers 不能为空`);
+            errors.push(`${prefix}: workers Can't be empty.`);
         } else {
             for (let j = 0; j < inst.workers.length; j++) {
                 const w = inst.workers[j];
                 const wPrefix = `${prefix}.workers[${j}]`;
 
-                // Worker 名称校验
+                // Worker Name Verification
                 if (!w.name || typeof w.name !== 'string') {
-                    errors.push(`${wPrefix}: name 是必填字段`);
+                    errors.push(`${wPrefix}: name _Other Organiser`);
                 } else if (w.name.trim() === '') {
-                    errors.push(`${wPrefix}: name 不能为空`);
+                    errors.push(`${wPrefix}: name Can't be empty.`);
                 } else if (workerNames.has(w.name)) {
-                    errors.push(`${wPrefix}: Worker 名称 "${w.name}" 全局重复（Worker 名称必须全局唯一）`);
+                    errors.push(`${wPrefix}: Worker name "${w.name}" Global Repeat (Worker The name must be the only one in the world.)`);
                 } else {
                     workerNames.add(w.name);
                 }
 
-                // Worker type 校验
+                // Worker type Verify
                 if (!w.type || typeof w.type !== 'string') {
-                    errors.push(`${wPrefix}: type 是必填字段`);
+                    errors.push(`${wPrefix}: type _Other Organiser`);
                 } else if (!validAdapterTypes.has(w.type)) {
-                    errors.push(`${wPrefix}: type "${w.type}" 不是有效的适配器类型`);
+                    errors.push(`${wPrefix}: type "${w.type}" Not a valid adapter type`);
                 }
 
-                // merge 类型特殊校验
+                // merge Type special verification
                 if (w.type === 'merge') {
                     if (!w.mergeTypes || !Array.isArray(w.mergeTypes) || w.mergeTypes.length === 0) {
-                        errors.push(`${wPrefix}: merge 类型必须指定 mergeTypes 数组`);
+                        errors.push(`${wPrefix}: merge Type must be specified mergeTypes array`);
                     } else {
                         for (const mt of w.mergeTypes) {
                             if (!validAdapterTypes.has(mt) || mt === 'merge') {
-                                errors.push(`${wPrefix}: mergeTypes 中的 "${mt}" 不是有效的适配器类型`);
+                                errors.push(`${wPrefix}: mergeTypes Medium "${mt}" Not a valid adapter type`);
                             }
                         }
                     }
                     if (w.mergeMonitor && !w.mergeTypes?.includes(w.mergeMonitor)) {
-                        errors.push(`${wPrefix}: mergeMonitor "${w.mergeMonitor}" 必须是 mergeTypes 中的一个`);
+                        errors.push(`${wPrefix}: mergeMonitor "${w.mergeMonitor}" It must be. mergeTypes One of them.`);
                     }
                 }
             }
@@ -204,24 +204,24 @@ export function validateInstancesConfig(data) {
 }
 
 /**
- * 校验 Adapters 配置
- * @param {object} data - 适配器配置
+ * Verify Adapters configuration
+ * @param {object} data - Adapter Configuration
  * @returns {{valid: boolean, errors: string[]}}
  */
 export function validateAdaptersConfig(data) {
     const errors = [];
 
     if (typeof data !== 'object' || data === null) {
-        return { valid: false, errors: ['adapters 配置必须是对象'] };
+        return { valid: false, errors: ['adapters Configure must be an object'] };
     }
 
-    // gemini_biz 配置校验
+    // gemini_biz Configure Verification
     if (data.gemini_biz) {
         if (data.gemini_biz.entryUrl !== undefined) {
             if (typeof data.gemini_biz.entryUrl !== 'string') {
-                errors.push('gemini_biz.entryUrl 必须是字符串');
+                errors.push('gemini_biz.entryUrl must be a string');
             } else if (data.gemini_biz.entryUrl && !data.gemini_biz.entryUrl.startsWith('https://')) {
-                errors.push('gemini_biz.entryUrl 必须以 https:// 开头');
+                errors.push('gemini_biz.entryUrl I have to. https:// Start');
             }
         }
     }

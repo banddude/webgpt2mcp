@@ -3,16 +3,16 @@
  * PATCHED VERSION - WebAI-2API
  * ========================================
  * 
- * 修改内容:
- *   - 第 490 行: 修复 SOCKS5 代理 URL.origin 返回 "null" 的问题
- *     原代码: server: proxyUrl.origin,
- *     修改为: server: proxyUrl.protocol + '//' + proxyUrl.host,
+ * Modify content:
+ *   - I don't think so. 490 Okay.: Rehabilitation SOCKS5 proxy URL.origin Back "null" Issues
+ *     Original Code: server: proxyUrl.origin,
+ *     Modify to: server: proxyUrl.protocol + '//' + proxyUrl.host,
  * 
- * 问题原因:
- *   JavaScript 的 new URL('socks5://...').origin 对非标准协议返回 "null" 字符串，
- *   导致浏览器报错 NS_ERROR_UNKNOWN_PROXY_HOST
+ * Reason for the problem:
+ *   JavaScript  new URL('socks5://...').origin Return to non-standard protocol "null" String,
+ *   Cause browser to report errors NS_ERROR_UNKNOWN_PROXY_HOST
  * 
- * 搜索 "PATCHED" 可定位所有修改位置
+ * Search "PATCHED" Can locate all changes
  * ========================================
  */
 

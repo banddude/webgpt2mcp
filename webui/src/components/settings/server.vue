@@ -5,7 +5,7 @@ import { Modal, message } from 'ant-design-vue';
 
 const settingsStore = useSettingsStore();
 
-// 表单数据
+// Form data
 const formData = reactive({
     port: 5173,
     authToken: '',
@@ -17,86 +17,86 @@ onMounted(async () => {
     Object.assign(formData, settingsStore.serverConfig);
 });
 
-// 实际保存逻辑
+// Actual saving logic
 const doSave = async () => {
     await settingsStore.saveServerConfig(formData);
 };
 
-// 保存设置 (带校验和确认弹窗)
+// Save Settings (Take check and confirm the bullet window.)
 const handleSave = async () => {
-    // 前端校验：Token 长度在 1-9 之间时提示
+    // Frontend Validation:Token Length in 1-9 Timetips between
     if (formData.authToken && formData.authToken.length > 0 && formData.authToken.length < 10) {
-        message.error('鉴权 Token 如果设置则必须至少 10 个字符，或留空');
+        message.error('Supervisory authority Token If setup must at least 10 character, or leave empty');
         return;
     }
 
-    // Token 留空时弹出确认框
+    // Token Eject confirmation box when left blank
     if (!formData.authToken) {
         Modal.confirm({
-            title: '安全警告',
-            content: '您正在将鉴权 Token 留空，这意味着 API 和 WebUI 将无需认证即可访问。请勿在公网环境中使用此配置！确定要继续吗？',
-            okText: '确定留空',
+            title: 'Security Warning',
+            content: 'Leaving the token empty means the API and WebUI will not require authentication. Do not use this configuration on a public network. Continue?',
+            okText: 'Leave empty',
             okType: 'danger',
-            cancelText: '取消',
+            cancelText: 'Cancel',
             onOk: doSave
         });
         return;
     }
 
-    // 正常保存
+    // Normal Save
     await doSave();
 };
 </script>
 
 <template>
     <a-layout style="background: transparent;">
-        <a-card title="服务器设置" :bordered="false" style="width: 100%;">
-            <!-- 4宫格表单布局 -->
+        <a-card title="Server Settings" :bordered="false" style="width: 100%;">
+            <!-- 4 Miyagi sheet layout -->
             <a-row :gutter="[16, 16]">
-                <!-- 监听端口 -->
+                <!-- Listen Port -->
                 <a-col :xs="24" :md="12">
                     <div style="margin-bottom: 8px;">
-                        <div style="font-weight: 600; margin-bottom: 4px;">监听端口</div>
+                        <div style="font-weight: 600; margin-bottom: 4px;">Listen Port</div>
                         <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 8px;">
-                            设置服务器监听的端口号，默认为 5173
+                            Set port number for server listening, default to 5173
                         </div>
-                        <a-input-number v-model:value="formData.port" :min="1" :max="65535" placeholder="请输入端口号"
+                        <a-input-number v-model:value="formData.port" :min="1" :max="65535" placeholder="Please enter a port number."
                             style="width: 100%" />
                     </div>
                 </a-col>
 
-                <!-- 鉴权 Token -->
+                <!-- Supervisory authority Token -->
                 <a-col :xs="24" :md="12">
                     <div style="margin-bottom: 8px;">
-                        <div style="font-weight: 600; margin-bottom: 4px;">鉴权 Token</div>
+                        <div style="font-weight: 600; margin-bottom: 4px;">Supervisory authority Token</div>
                         <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 8px;">
-                            用于 API 请求鉴权的密钥，留空则不启用鉴权
+                            For API The key for requesting the authorization, leaving blank does not enable the authorization
                         </div>
-                        <a-input-password v-model:value="formData.authToken" placeholder="请输入 Token" type="password" />
+                        <a-input-password v-model:value="formData.authToken" placeholder="Please enter Token" type="password" />
                     </div>
                 </a-col>
 
-                <!-- 日志等级 -->
+                <!-- Log Level -->
                 <a-col :xs="24" :md="12">
                     <div style="margin-bottom: 8px;">
-                        <div style="font-weight: 600; margin-bottom: 4px;">日志等级</div>
+                        <div style="font-weight: 600; margin-bottom: 4px;">Log Level</div>
                         <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 8px;">
-                            设置服务器日志输出的详细程度
+                            Set the level of detail of the server log output
                         </div>
-                        <a-select v-model:value="formData.logLevel" style="width: 100%" placeholder="请选择日志等级">
-                            <a-select-option value="debug">Debug - 调试日志</a-select-option>
-                            <a-select-option value="info">Info - 普通信息</a-select-option>
-                            <a-select-option value="warn">Warn - 警告信息</a-select-option>
-                            <a-select-option value="error">Error - 仅错误</a-select-option>
+                        <a-select v-model:value="formData.logLevel" style="width: 100%" placeholder="Please select the log level">
+                            <a-select-option value="debug">Debug - Debug Log</a-select-option>
+                            <a-select-option value="info">Info - General information</a-select-option>
+                            <a-select-option value="warn">Warn - Warning Information</a-select-option>
+                            <a-select-option value="error">Error - Errors only</a-select-option>
                         </a-select>
                     </div>
                 </a-col>
             </a-row>
 
-            <!-- 保存按钮（右下角） -->
+            <!-- Save button (bottom right corner)) -->
             <div style="display: flex; justify-content: flex-end; margin-top: 24px;">
                 <a-button type="primary" @click="handleSave">
-                    保存设置
+                    Save Settings
                 </a-button>
             </div>
         </a-card>
@@ -105,7 +105,7 @@ const handleSave = async () => {
 </template>
 
 <style scoped>
-/* 确保在手机端也能正常显示 */
+/* Make sure it's on the end of the phone. */
 .ant-input-number {
     width: 100%;
 }

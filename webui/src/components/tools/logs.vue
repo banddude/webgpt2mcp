@@ -21,12 +21,12 @@ const total = ref(0);
 const searchText = ref('');
 const levelFilter = ref('all');
 
-// 统计查询相关
+// Statistical Query Related
 const dateRange = ref([]);
 const rangeStats = ref({ success: 0, failed: 0, days: 0 });
 const statsLoading = ref(false);
 
-// 日志级别配置
+// Log Level Configuration
 const levelConfig = {
     'INFO': { color: '#1890ff', icon: InfoCircleOutlined },
     'WARN': { color: '#faad14', icon: WarningOutlined },
@@ -34,7 +34,7 @@ const levelConfig = {
     'DBUG': { color: '#722ed1', icon: BugOutlined }
 };
 
-// 获取日志
+// Get Log
 const fetchLogs = async () => {
     if (loading.value) return;
     loading.value = true;
@@ -48,16 +48,16 @@ const fetchLogs = async () => {
             total.value = data.total || 0;
         }
     } catch (e) {
-        message.error('获取日志失败');
+        message.error('Failed to get log');
     } finally {
         loading.value = false;
     }
 };
 
-// 解析日志行
+// Parsing log lines
 const parseLogs = (lines) => {
     return lines.map((line, index) => {
-        // 格式: 2025-12-20 17:00:00.000 [INFO] [模块] 消息
+        // format: 2025-12-20 17:00:00.000 [INFO] [Module] Message
         const match = line.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) \[(\w+)\] \[([^\]]+)\] (.*)$/);
         if (match) {
             return {
@@ -73,32 +73,32 @@ const parseLogs = (lines) => {
     });
 };
 
-// 过滤后的日志（最新的在最上面）
+// Filtered Log (update on top))
 const filteredLogs = computed(() => {
     const filtered = logs.value.filter(log => {
-        // 级别过滤
+        // Level Filter
         if (levelFilter.value !== 'all' && log.level !== levelFilter.value) {
             return false;
         }
-        // 搜索过滤
+        // Search Filter
         if (searchText.value) {
             const search = searchText.value.toLowerCase();
             return log.raw.toLowerCase().includes(search);
         }
         return true;
     });
-    // 反转数组，最新的日志显示在最上面
+    // Invert the array, the latest log is displayed at the top
     return filtered.reverse();
 });
 
-// 清除日志
+// Clear Log
 const clearLogs = () => {
     Modal.confirm({
-        title: '确认清除日志',
-        content: '此操作将删除所有系统日志文件，是否继续？',
-        okText: '确认清除',
+        title: 'Confirm Clear Log',
+        content: 'This action will remove all system log files and continue?',
+        okText: 'Confirm clearance.',
         okType: 'danger',
-        cancelText: '取消',
+        cancelText: 'Cancel',
         async onOk() {
             try {
                 const res = await fetch('/admin/logs', {
@@ -106,20 +106,20 @@ const clearLogs = () => {
                     headers: settingsStore.getHeaders()
                 });
                 if (res.ok) {
-                    message.success('日志已清除');
+                    message.success('Logs cleared');
                     logs.value = [];
                     total.value = 0;
                 } else {
-                    message.error('清除失败');
+                    message.error('Clearing failed');
                 }
             } catch (e) {
-                message.error('请求失败');
+                message.error('Request Failed');
             }
         }
     });
 };
 
-// 导出日志
+// Export Log
 const exportLogs = () => {
     const content = logs.value.map(l => l.raw).join('\n');
     const blob = new Blob([content], { type: 'text/plain' });
@@ -131,7 +131,7 @@ const exportLogs = () => {
     URL.revokeObjectURL(url);
 };
 
-// 查询日期范围统计
+// Query Date Range Statistics
 const fetchRangeStats = async () => {
     if (!dateRange.value || dateRange.value.length !== 2) {
         rangeStats.value = { success: 0, failed: 0, days: 0 };
@@ -149,25 +149,25 @@ const fetchRangeStats = async () => {
             rangeStats.value = await res.json();
         }
     } catch (e) {
-        message.error('获取统计失败');
+        message.error('Failed to get statistics');
     } finally {
         statsLoading.value = false;
     }
 };
 
-// 删除选定范围的统计数据
+// Delete the selected range of statistics
 const clearRangeStats = () => {
     if (!dateRange.value || dateRange.value.length !== 2) {
-        message.warning('请先选择日期范围');
+        message.warning('Select the date range first');
         return;
     }
 
     Modal.confirm({
-        title: '确认删除',
-        content: `确定要删除 ${dateRange.value[0].format('YYYY-MM-DD')} 至 ${dateRange.value[1].format('YYYY-MM-DD')} 的统计数据吗？`,
-        okText: '删除',
+        title: 'Confirm Delete',
+        content: `Confirm to Delete ${dateRange.value[0].format('YYYY-MM-DD')} to ${dateRange.value[1].format('YYYY-MM-DD')} The statistics??`,
+        okText: 'delete',
         okType: 'danger',
-        cancelText: '取消',
+        cancelText: 'Cancel',
         async onOk() {
             try {
                 const [start, end] = dateRange.value;
@@ -176,11 +176,11 @@ const clearRangeStats = () => {
                     { method: 'DELETE', headers: settingsStore.getHeaders() }
                 );
                 if (res.ok) {
-                    message.success('统计数据已删除');
+                    message.success('Statistics deleted');
                     rangeStats.value = { success: 0, failed: 0, days: 0 };
                 }
             } catch (e) {
-                message.error('删除失败');
+                message.error('Failed to delete');
             }
         }
     });
@@ -193,20 +193,20 @@ onMounted(() => {
 </script>
 
 <template>
-    <!-- 统计查询面板 -->
-    <a-card title="请求统计" :bordered="false">
+    <!-- Statistical Query Panel -->
+    <a-card title="Request for Statistics" :bordered="false">
         <template #extra>
             <a-button type="link" danger size="small" @click="clearRangeStats"
                 :disabled="!dateRange || dateRange.length !== 2">
                 <template #icon>
                     <DeleteOutlined />
                 </template>
-                删除统计
+                Delete Statistics
             </a-button>
         </template>
 
         <div class="stats-content">
-            <a-range-picker v-model:value="dateRange" :format="'YYYY-MM-DD'" :placeholder="['开始日期', '结束日期']"
+            <a-range-picker v-model:value="dateRange" :format="'YYYY-MM-DD'" :placeholder="['Start date', 'End date']"
                 size="small" class="stats-date-picker" @change="fetchRangeStats" />
 
             <a-divider type="vertical" style="height: 32px; margin: 0 16px" />
@@ -216,51 +216,51 @@ onMounted(() => {
                     <div class="stat-item success">
                         <CheckCircleOutlined />
                         <span class="stat-value">{{ rangeStats.success }}</span>
-                        <span class="stat-label">成功</span>
+                        <span class="stat-label">succeeded</span>
                     </div>
                     <div class="stat-item error">
                         <CloseCircleOutlined />
                         <span class="stat-value">{{ rangeStats.failed }}</span>
-                        <span class="stat-label">失败</span>
+                        <span class="stat-label">failed</span>
                     </div>
                     <div class="stat-item neutral">
                         <span class="stat-value">{{ rangeStats.days }}</span>
-                        <span class="stat-label">天</span>
+                        <span class="stat-label">Jesus.</span>
                     </div>
                 </div>
             </a-spin>
         </div>
     </a-card>
 
-    <!-- 系统日志 -->
-    <a-card title="系统日志" :bordered="false" style="margin-top: 24px">
-        <!-- 工具栏 -->
+    <!-- System Log -->
+    <a-card title="System Log" :bordered="false" style="margin-top: 24px">
+        <!-- Toolbar -->
         <div class="toolbar">
-            <!-- 第一行：级别筛选和操作按钮 -->
+            <!-- First row: Level filtering and operation button -->
             <div class="toolbar-row">
                 <a-select v-model:value="levelFilter" style="width: 90px" size="small">
-                    <a-select-option value="all">全部</a-select-option>
+                    <a-select-option value="all">all</a-select-option>
                     <a-select-option value="INFO">INFO</a-select-option>
                     <a-select-option value="WARN">WARN</a-select-option>
                     <a-select-option value="ERRO">ERROR</a-select-option>
                     <a-select-option value="DBUG">DEBUG</a-select-option>
                 </a-select>
                 <a-space :size="4">
-                    <a-tooltip title="刷新日志">
+                    <a-tooltip title="Refresh Log">
                         <a-button size="small" :loading="loading" @click="fetchLogs">
                             <template #icon>
                                 <ReloadOutlined />
                             </template>
                         </a-button>
                     </a-tooltip>
-                    <a-tooltip title="导出日志">
+                    <a-tooltip title="Export Log">
                         <a-button size="small" @click="exportLogs">
                             <template #icon>
                                 <DownloadOutlined />
                             </template>
                         </a-button>
                     </a-tooltip>
-                    <a-tooltip title="清除日志">
+                    <a-tooltip title="Clear Log">
                         <a-button size="small" danger @click="clearLogs">
                             <template #icon>
                                 <DeleteOutlined />
@@ -269,19 +269,19 @@ onMounted(() => {
                     </a-tooltip>
                 </a-space>
             </div>
-            <!-- 第二行：搜索框 -->
+            <!-- Second line: Search box -->
             <div class="toolbar-row">
-                <a-input-search v-model:value="searchText" placeholder="搜索日志" size="small" enter-button allow-clear
+                <a-input-search v-model:value="searchText" placeholder="Search Log" size="small" enter-button allow-clear
                     style="width: 100%;" />
             </div>
         </div>
 
-        <!-- 统计信息 -->
+        <!-- Statistical information -->
         <div style="margin-bottom: 12px; color: #8c8c8c; font-size: 12px;">
-            共 {{ total }} 条日志，当前显示 {{ filteredLogs.length }} 条
+            Total {{ total }} entry log, currently displayed {{ filteredLogs.length }} Article
         </div>
 
-        <!-- 日志列表 -->
+        <!-- Log List -->
         <div class="log-container">
             <div v-for="log in filteredLogs" :key="log.id" class="log-line" :class="'level-' + log.level.toLowerCase()">
                 <div class="log-meta">
@@ -293,7 +293,7 @@ onMounted(() => {
                 </div>
                 <span class="log-message">{{ log.message }}</span>
             </div>
-            <a-empty v-if="filteredLogs.length === 0" description="暂无日志" />
+            <a-empty v-if="filteredLogs.length === 0" description="No logs yet" />
         </div>
     </a-card>
 </template>
@@ -361,7 +361,7 @@ onMounted(() => {
     color: #722ed1;
 }
 
-/* 工具栏样式 */
+/* Toolbar Styles */
 .toolbar {
     margin-bottom: 16px;
 }
@@ -378,7 +378,7 @@ onMounted(() => {
     margin-bottom: 0;
 }
 
-/* 大屏幕：工具栏一行显示 */
+/* Large screen: toolbar line display */
 @media (min-width: 768px) {
     .toolbar {
         display: flex;
@@ -397,7 +397,7 @@ onMounted(() => {
     }
 }
 
-/* 统计内容样式 */
+/* Statistical Content Styles */
 
 .stats-content {
     display: flex;
@@ -449,12 +449,12 @@ onMounted(() => {
     color: #8c8c8c;
 }
 
-/* 日期选择器 */
+/* Date Selector */
 .stats-date-picker {
     width: 240px;
 }
 
-/* 响应式：小屏幕统计面板垂直布局 */
+/* Response mode: small screen statistical panel vertical layout */
 @media (max-width: 576px) {
     .stats-content {
         flex-direction: column;
@@ -470,7 +470,7 @@ onMounted(() => {
     }
 }
 
-/* 响应式：移动端日志堆叠布局 */
+/* Response mode: moving log stack stack layout */
 @media (max-width: 768px) {
     .stats-date-picker {
         width: 100%;
