@@ -1033,10 +1033,25 @@ export function createAdminRouter(context) {
                     if (model !== undefined && model !== null && model !== 'gpt-instant') {
                         return { ok: false, error: 'new_chat_model_must_be_gpt_instant', submitted: false };
                     }
-                    const modelSelected = await selectChatGptModel(page, 'Instant', { source: 'admin-dispatch' });
-                    if (!modelSelected) {
+                    const modelSelection = await selectChatGptModel(page, 'Instant', { source: 'admin-dispatch' });
+                    const modelConfirmed = modelSelection === true || modelSelection?.confirmed === true;
+                    if (!modelConfirmed) {
                         logger.error('Admin', 'Instant model selection unconfirmed; refusing to send new chat on site default');
-                        return { ok: false, error: 'instant_model_selection_unconfirmed', submitted: false };
+                        const modelDiagnostic = modelSelection && typeof modelSelection === 'object'
+                            ? {
+                                button_found: Boolean(modelSelection.button_found),
+                                button_text: modelSelection.button_text ?? null,
+                                selection_label: modelSelection.selection_label ?? null,
+                                radios: Array.isArray(modelSelection.radios) ? modelSelection.radios : [],
+                                error_message: modelSelection.error_message ?? null,
+                            }
+                            : null;
+                        return {
+                            ok: false,
+                            error: 'instant_model_selection_unconfirmed',
+                            submitted: false,
+                            ...(modelDiagnostic ? { model_diagnostic: modelDiagnostic } : {}),
+                        };
                     }
 
                     const userMessages = page.locator('[data-message-author-role="user"]');

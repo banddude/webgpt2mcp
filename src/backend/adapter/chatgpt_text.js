@@ -272,15 +272,40 @@ async function readModelPickerState(page, button) {
     return { buttonText: String(buttonText || '').trim(), ...menu };
 }
 
-// Select the website model before an explicit new-chat send. Returns true
-// only when the requested model is positively confirmed in the picker DOM;
-// callers must refuse to send on false rather than use the site default.
+function buildModelSelectionDiagnostic({
+    confirmed = false,
+    buttonFound = false,
+    state = null,
+    errorMessage = null,
+} = {}) {
+    const safeRadios = Array.isArray(state?.radios)
+        ? state.radios.slice(0, 20).map(radio => ({
+            text: String(radio?.text || '').trim().slice(0, 80),
+            checked: radio?.checked === true,
+            disabled: radio?.disabled === true,
+        }))
+        : [];
+    return {
+        confirmed: confirmed === true,
+        button_found: Boolean(buttonFound),
+        button_text: state?.buttonText ? String(state.buttonText).trim().slice(0, 120) : null,
+        selection_label: state?.selectionLabel ? String(state.selectionLabel).trim().slice(0, 120) : null,
+        radios: safeRadios,
+        error_message: errorMessage ? String(errorMessage).slice(0, 240) : null,
+    };
+}
+
+// Select the website model before an explicit new-chat send. Returns a
+// structured diagnostic with confirmed=true only when the requested model is
+// positively confirmed in the picker DOM; callers must refuse to send when
+// confirmed is not true rather than use the site default.
 async function selectModel(page, codeName, meta = {}) {
+    let buttonVisible = false;
+    let lastState = null;
     try {
         // 1. Wait for the model button: it renders after the composer.
         const modelSelectorBtn = page.getByRole('button', { name: CHATGPT_MODEL_BUTTON_NAME_RE }).first();
         const deadline = Date.now() + 15000;
-        let buttonVisible = false;
         while (Date.now() < deadline) {
             buttonVisible = await modelSelectorBtn.isVisible().catch(() => false);
             if (buttonVisible) break;
@@ -288,7 +313,7 @@ async function selectModel(page, codeName, meta = {}) {
         }
         if (!buttonVisible) {
             logger.warn('adapter', 'Model Selector button not found, model cannot be confirmed', meta);
-            return false;
+            return buildModelSelectionDiagnostic({ confirmed: false, buttonFound: false });
         }
 
         const openMenu = async () => {
@@ -331,11 +356,26 @@ async function selectModel(page, codeName, meta = {}) {
             }
         }
 
-        const state = await readModelPickerState(page, modelSelectorBtn);
-        const confirmed = codeName === 'Instant'
+        const isConfirmedState = (state) => codeName === 'Instant'
             ? isInstantModelPickerState(state)
             : state.radios.some(radio =>
                 targetRe.test(String(radio.text || '').trim()) && radio.checked === true);
+
+        let state = await readModelPickerState(page, modelSelectorBtn);
+        lastState = state;
+        let confirmed = isConfirmedState(state);
+        // Brief bounded read-only re-read loop in case picker DOM settles after click/open.
+        const confirmDeadline = Date.now() + 2000;
+        let reReadAttempts = 0;
+        const maxReReadAttempts = 4;
+        while (!confirmed && reReadAttempts < maxReReadAttempts && Date.now() < confirmDeadline) {
+            reReadAttempts += 1;
+            await page.waitForTimeout(250).catch(() => {});
+            state = await readModelPickerState(page, modelSelectorBtn);
+            lastState = state;
+            confirmed = isConfirmedState(state);
+        }
+
         await page.keyboard.press('Escape').catch(() => {});
         if (!confirmed) {
             logger.warn('adapter',
@@ -346,11 +386,17 @@ async function selectModel(page, codeName, meta = {}) {
                 `Model confirmed: ${codeName} button=${JSON.stringify(state.buttonText)} ` +
                 `label=${JSON.stringify(state.selectionLabel)}`, meta);
         }
-        return confirmed;
+        return buildModelSelectionDiagnostic({ confirmed, buttonFound: true, state });
     } catch (e) {
-        logger.warn('adapter', `Failed to select model: ${e.message}`, meta);
+        const errorMessage = e?.message || String(e);
+        logger.warn('adapter', `Failed to select model: ${errorMessage}`, meta);
         await page.keyboard.press('Escape').catch(() => { });
-        return false;
+        return buildModelSelectionDiagnostic({
+            confirmed: false,
+            buttonFound: buttonVisible,
+            state: lastState,
+            errorMessage,
+        });
     }
 }
 

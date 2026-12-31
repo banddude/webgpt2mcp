@@ -70,3 +70,17 @@ test('selectModel waits for the late-rendering button and logs picker state', ()
     assert.match(adapter, /isInstantModelPickerState\(state\)/);
     assert.doesNotMatch(adapter, /使用默认模型|use (the )?default model/i); // Chinese kept: guards against the old fallback text returning
 });
+
+test('selectChatGptModel returns structured diagnostics and stays fail-closed', () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const adapter = fs.readFileSync(path.join(root, 'src/backend/adapter/chatgpt_text.js'), 'utf8');
+    const routes = fs.readFileSync(path.join(root, 'src/server/api/admin/routes.js'), 'utf8');
+    assert.match(adapter, /button_found/);
+    assert.match(adapter, /button_text/);
+    assert.match(adapter, /selection_label/);
+    assert.match(adapter, /radios:/);
+    assert.match(adapter, /error_message/);
+    assert.match(adapter, /maxReReadAttempts/);
+    assert.match(routes, /modelSelection\?\.confirmed === true/);
+    assert.match(routes, /model_diagnostic/);
+});
