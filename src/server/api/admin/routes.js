@@ -82,7 +82,15 @@ import {
 import { getBackend } from '../../../backend/index.js';
 import { gotoWithCheck } from '../../../backend/utils/page.js';
 import { safeClick } from '../../../backend/engine/utils.js';
-import { fillExactPrompt, prepareNewChatPrompt, submitTurnOnce } from '../../chatgptSubmit.js';
+import {
+    conversationIdFromCanonicalChatGptUrl,
+    fillExactPrompt,
+    isCanonicalChatGptNewChatUrl,
+    prepareNewChatPrompt,
+    submitTurnOnce,
+    verifyChatGptConversationTarget,
+    verifyChatGptNewChatTarget,
+} from '../../chatgptSubmit.js';
 import { createChatGptSessionManager } from '../../chatgptSession.js';
 import { selectChatGptControlPage } from '../../chatgptPageSelector.js';
 
@@ -638,10 +646,7 @@ export function createAdminRouter(context) {
             // Conversation ID from any page or conversation URL form (/c/<id>
             // or project-scoped /g/<project>/c/<id>). Null when the URL shows
             // no single conversation.
-            const conversationIdFromPageUrl = value => {
-                const match = String(value || '').match(/\/c\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
-                return match ? match[1].toLowerCase() : null;
-            };
+            const conversationIdFromPageUrl = conversationIdFromCanonicalChatGptUrl;
 
             // The legacy URL-guessing candidate list (/c/<id> plus configured
             // project ids) was removed for issue #18 round 2: when the cloud
@@ -790,8 +795,12 @@ export function createAdminRouter(context) {
                 return { visible, dismissed: !visible };
             };
 
-            const clickVerifiedChatGptControl = async (page, locator) => {
+            const clickVerifiedChatGptControl = async (page, locator, { beforeActivate } = {}) => {
                 const overlay = await clearConversationRateLimitModal(page);
+                if (beforeActivate) {
+                    const abort = beforeActivate();
+                    if (abort) return { aborted: true, result: abort };
+                }
                 if (overlay.visible) {
                     await locator.click({ force: true, timeout: 5000 });
                     return { forced: true, overlay: 'conversation_history_rate_limit' };
@@ -800,12 +809,13 @@ export function createAdminRouter(context) {
                 return { forced: false, overlay: null };
             };
 
-            const submitVerifiedChatGptTurn = page => submitTurnOnce({
+            const submitVerifiedChatGptTurn = (page, { verifyTarget } = {}) => submitTurnOnce({
                 page, findSendButton: findChatGptSendButton, clickControl: clickVerifiedChatGptControl,
                 clearModal: clearConversationRateLimitModal,
                 waitForComposer: p => waitForChatInput(p, { click: false, timeout: 5000 }),
                 cancelled: () => !!(req.aborted || res.destroyed || sendAttempted),
                 onAttempt: () => { sendAttempted = true; },
+                verifyTarget,
             });
 
             const waitForStoppedStream = async (page, convId, timeoutMs = 20000) => {
@@ -978,7 +988,9 @@ export function createAdminRouter(context) {
                     };
                 }
 
-                const submission = await submitVerifiedChatGptTurn(page);
+                const submission = await submitVerifiedChatGptTurn(page, {
+                    verifyTarget: p => verifyChatGptConversationTarget(p, convId),
+                });
                 if (!submission.ok) {
                     return { ...submission, actual_url: page.url() };
                 }
@@ -1018,11 +1030,10 @@ export function createAdminRouter(context) {
             const navigateNewChat = async page => {
                 const homeUrl = 'https://chatgpt.com/';
                 const currentUrl = page.url();
-                const currentIsHome = currentUrl === homeUrl || currentUrl === 'https://chatgpt.com';
-                if (!currentIsHome) {
+                if (!isCanonicalChatGptNewChatUrl(currentUrl)) {
                     await gotoWithCheck(page, homeUrl, { timeout: 60000 });
                 }
-                if (conversationIdFromPageUrl(page.url())) {
+                if (!isCanonicalChatGptNewChatUrl(page.url())) {
                     return { ok: false, error: 'new_chat_navigation_mismatch', actualUrl: page.url() };
                 }
                 await dismissStaleChatGptAuthDialog(page);
@@ -1075,12 +1086,14 @@ export function createAdminRouter(context) {
                     }
 
                     const preSubmitUrl = page.url();
-                    if (conversationIdFromPageUrl(preSubmitUrl)) {
-                        return { ok: false, error: 'new_chat_navigation_mismatch', submitted: false, actual_url: preSubmitUrl };
+                    if (!isCanonicalChatGptNewChatUrl(preSubmitUrl)) {
+                        return { ok: false, error: 'new_chat_navigation_mismatch', submitted: false, submission_attempted: false, retry_automatically: false, actual_url: preSubmitUrl };
                     }
 
                     try {
-                        const submission = await submitVerifiedChatGptTurn(page);
+                        const submission = await submitVerifiedChatGptTurn(page, {
+                            verifyTarget: verifyChatGptNewChatTarget,
+                        });
                         if (!submission.ok) {
                             return { ...submission, actual_url: page.url() };
                         }

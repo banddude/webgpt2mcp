@@ -50,22 +50,131 @@ export async function prepareNewChatPrompt(locateAndFocus, prompt, readText) {
     }
 }
 
-export async function submitTurnOnce({ page, findSendButton, clickControl, clearModal, waitForComposer, cancelled = () => false, onAttempt = () => {} }) {
+const CANONICAL_CHATGPT_ORIGIN = 'https://chatgpt.com';
+const CANONICAL_CONVERSATION_PATH_RE = /^(?:\/g\/g-p-[0-9a-z]+(?:-[0-9a-z-]+)?)?\/c\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
+
+function parseCanonicalChatGptUrl(value) {
+    if (typeof value !== 'string' || !value || value.trim() !== value) return null;
+    let parsed;
+    try {
+        parsed = new URL(value);
+    } catch {
+        return null;
+    }
+    if (parsed.protocol !== 'https:') return null;
+    if (parsed.hostname !== 'chatgpt.com') return null;
+    if (parsed.username !== '' || parsed.password !== '') return null;
+    if (parsed.port !== '') return null;
+    if (parsed.origin !== CANONICAL_CHATGPT_ORIGIN) return null;
+    // Guard against raw strings smuggling explicit :443, credentials, or uppercase origin.
+    if (!value.startsWith(CANONICAL_CHATGPT_ORIGIN)) return null;
+    const afterOrigin = value.slice(CANONICAL_CHATGPT_ORIGIN.length);
+    if (afterOrigin !== '' && !afterOrigin.startsWith('/') && !afterOrigin.startsWith('?') && !afterOrigin.startsWith('#')) {
+        return null;
+    }
+    return parsed;
+}
+
+/** True only for the exact canonical ChatGPT new-chat URL (no auth, port, path, query, or hash). */
+export function isCanonicalChatGptNewChatUrl(value) {
+    const parsed = parseCanonicalChatGptUrl(value);
+    if (!parsed) return false;
+    if (value.includes('?') || value.includes('#')) return false;
+    return parsed.pathname === '/' && parsed.search === '' && parsed.hash === '';
+}
+
+/** Extract a lowercase conversation UUID only from a canonical HTTPS chatgpt.com conversation route. */
+export function conversationIdFromCanonicalChatGptUrl(value) {
+    const parsed = parseCanonicalChatGptUrl(value);
+    if (!parsed) return null;
+    if (value.includes('?') || value.includes('#')) return null;
+    if (parsed.search !== '' || parsed.hash !== '') return null;
+    const match = parsed.pathname.match(CANONICAL_CONVERSATION_PATH_RE);
+    return match ? match[1].toLowerCase() : null;
+}
+
+export function verifyChatGptNewChatTarget(page) {
+    const actualUrl = page?.url?.() ?? '';
+    if (isCanonicalChatGptNewChatUrl(actualUrl)) return { ok: true };
+    return { ok: false, error: 'new_chat_navigation_mismatch', actual_url: actualUrl };
+}
+
+export function verifyChatGptConversationTarget(page, expectedConversationId) {
+    const actualUrl = page?.url?.() ?? '';
+    const expected = typeof expectedConversationId === 'string' ? expectedConversationId.trim().toLowerCase() : '';
+    if (expected && conversationIdFromCanonicalChatGptUrl(actualUrl) === expected) return { ok: true };
+    return { ok: false, error: 'conversation_navigation_mismatch', actual_url: actualUrl };
+}
+
+export async function submitTurnOnce({
+    page,
+    findSendButton,
+    clickControl,
+    clearModal,
+    waitForComposer,
+    cancelled = () => false,
+    onAttempt = () => {},
+    verifyTarget = () => ({ ok: true }),
+}) {
+    const checkTarget = () => {
+        const result = verifyTarget(page);
+        if (result === true) return null;
+        if (result === false) {
+            return {
+                ok: false,
+                submitted: false,
+                submission_attempted: false,
+                retry_automatically: false,
+                error: 'new_chat_navigation_mismatch',
+                actual_url: page?.url?.() ?? null,
+            };
+        }
+        if (result && result.ok === false) {
+            return {
+                ok: false,
+                submitted: false,
+                submission_attempted: false,
+                retry_automatically: false,
+                error: result.error || 'new_chat_navigation_mismatch',
+                actual_url: result.actual_url ?? page?.url?.() ?? null,
+            };
+        }
+        return null;
+    };
+
+    const beforeSubmit = () => {
+        if (cancelled()) return { ok: false, submitted: false, error: 'caller_disconnected' };
+        return checkTarget();
+    };
+
+    const initialAbort = beforeSubmit();
+    if (initialAbort) return initialAbort;
+
     const button = await findSendButton(page);
-    if (cancelled()) return { ok: false, submitted: false, error: 'caller_disconnected' };
+    const afterFindAbort = beforeSubmit();
+    if (afterFindAbort) return afterFindAbort;
+
     let attempted = false;
     try {
         if (button) {
-            attempted = true;
-            onAttempt();
-            const click = await clickControl(page, button);
+            const click = await clickControl(page, button, {
+                beforeActivate: () => {
+                    const abort = beforeSubmit();
+                    if (abort) return abort;
+                    attempted = true;
+                    onAttempt();
+                    return null;
+                },
+            });
+            if (click && click.aborted) return click.result;
             return { ok: true, submitted: true, method: 'button', click };
         }
         const overlay = await clearModal(page);
         if (overlay.visible) return { ok: false, submitted: false, error: 'conversation_rate_limit_modal' };
         const composer = await waitForComposer(page);
         await composer.focus();
-        if (cancelled()) return { ok: false, submitted: false, error: 'caller_disconnected' };
+        const beforeEnterAbort = beforeSubmit();
+        if (beforeEnterAbort) return beforeEnterAbort;
         attempted = true;
         onAttempt();
         await page.keyboard.press('Enter');
