@@ -227,3 +227,30 @@ test('selectChatGptModel fixture catches thrown errors and bounds error_message'
     assert.equal(result.error_message.length, 240);
     assert.equal(escapes, 1);
 });
+
+test('selectChatGptModel fixture distinguishes swallowed DOM read errors from empty DOM', async () => {
+    const emptyFixture = makeFakePickerPage({
+        states: [{ buttonText: '', selectionLabel: null, radios: [] }],
+    });
+    const emptyResult = await selectChatGptModel(emptyFixture.page, 'Instant', { source: 'fixture' });
+    assert.equal(emptyResult.confirmed, false);
+    assert.equal(emptyResult.button_found, true);
+    assert.deepEqual(emptyResult.radios, []);
+    assert.deepEqual(emptyResult.read_errors, []);
+
+    const errorFixture = makeFakePickerPage({
+        innerTextError: new Error('synthetic_inner_text_error'),
+    });
+    errorFixture.page.evaluate = async () => {
+        throw new Error('synthetic_menu_eval_error');
+    };
+    const errorResult = await selectChatGptModel(errorFixture.page, 'Instant', { source: 'fixture' });
+    assert.equal(errorResult.confirmed, false);
+    assert.equal(errorResult.button_found, true);
+    assert.deepEqual(errorResult.radios, []);
+    assert.equal(errorResult.read_errors.length, 2);
+    assert.equal(errorResult.read_errors[0].source, 'button_text');
+    assert.match(errorResult.read_errors[0].message, /synthetic_inner_text_error/);
+    assert.equal(errorResult.read_errors[1].source, 'menu');
+    assert.match(errorResult.read_errors[1].message, /synthetic_menu_eval_error/);
+});
