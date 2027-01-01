@@ -253,10 +253,72 @@ export function isInstantModelPickerState(state) {
     return String(state?.buttonText || '').trim().toLowerCase() === 'instant';
 }
 
+const MODEL_READ_ERROR_SOURCES = new Set(['button_text', 'menu', 'unknown']);
+const MODEL_READ_ERROR_CODES = new Set(['read_failed']);
+const MODEL_SELECTION_ERROR_CODES = new Set([
+    'picker_button_missing',
+    'selection_unconfirmed',
+    'selector_exception',
+]);
+const MODEL_SELECTION_LABEL_KINDS = new Set([
+    'instant_fallback',
+    'instant',
+    'thinking',
+    'auto',
+    'other',
+    'none',
+]);
+
+function classifySelectionLabelKind(raw) {
+    if (typeof raw !== 'string') return 'none';
+    const trimmed = raw.trim();
+    if (!trimmed) return 'none';
+    if (/instant[-_\s]*fallback/i.test(trimmed)) return 'instant_fallback';
+    if (/\binstant\b/i.test(trimmed)) return 'instant';
+    if (/\bthinking\b/i.test(trimmed)) return 'thinking';
+    if (/\bauto\b/i.test(trimmed)) return 'auto';
+    return 'other';
+}
+
+function classifyModelSelectionErrorCode(raw) {
+    if (raw === null || raw === undefined || raw === '') return null;
+    if (typeof raw === 'string' && MODEL_SELECTION_ERROR_CODES.has(raw)) return raw;
+    return 'selector_exception';
+}
+
+export function sanitizeModelSelectionDiagnostic(diag) {
+    if (!diag || typeof diag !== 'object') return null;
+    const safeReadErrors = Array.isArray(diag.read_errors)
+        ? diag.read_errors.slice(0, 5).map(entry => ({
+            source: MODEL_READ_ERROR_SOURCES.has(entry?.source) ? entry.source : 'unknown',
+            code: MODEL_READ_ERROR_CODES.has(entry?.code) ? entry.code : 'read_failed',
+        }))
+        : [];
+    const safeCount = (val) => (Number.isInteger(val) && val >= 0 ? val : 0);
+    return {
+        confirmed: diag.confirmed === true,
+        button_found: diag.button_found === true,
+        button_text_present: diag.button_text_present === true,
+        button_text_len: safeCount(diag.button_text_len),
+        has_selection_label: diag.has_selection_label === true,
+        selection_label_kind: MODEL_SELECTION_LABEL_KINDS.has(diag.selection_label_kind)
+            ? diag.selection_label_kind
+            : 'none',
+        radio_count: safeCount(diag.radio_count),
+        checked_radio_count: safeCount(diag.checked_radio_count),
+        disabled_radio_count: safeCount(diag.disabled_radio_count),
+        has_instant_radio: diag.has_instant_radio === true,
+        has_thinking_radio: diag.has_thinking_radio === true,
+        read_error_count: safeReadErrors.length,
+        read_errors: safeReadErrors,
+        error_code: diag.error_code ? classifyModelSelectionErrorCode(diag.error_code) : null,
+    };
+}
+
 async function readModelPickerState(page, button) {
     const readErrors = [];
-    const buttonText = await button.innerText().catch((err) => {
-        readErrors.push({ source: 'button_text', message: String(err?.message || err).slice(0, 160) });
+    const buttonText = await button.innerText().catch(() => {
+        readErrors.push({ source: 'button_text', code: 'read_failed' });
         return '';
     });
     const menu = await page.evaluate(() => {
@@ -272,8 +334,8 @@ async function readModelPickerState(page, button) {
             radios,
             selectionLabel: label?.getAttribute('data-model-selection-label') || null,
         };
-    }).catch((err) => {
-        readErrors.push({ source: 'menu', message: String(err?.message || err).slice(0, 160) });
+    }).catch(() => {
+        readErrors.push({ source: 'menu', code: 'read_failed' });
         return { radios: [], selectionLabel: null };
     });
     return { buttonText: String(buttonText || '').trim(), ...menu, readErrors };
@@ -283,30 +345,30 @@ function buildModelSelectionDiagnostic({
     confirmed = false,
     buttonFound = false,
     state = null,
-    errorMessage = null,
+    errorCode = null,
 } = {}) {
-    const safeRadios = Array.isArray(state?.radios)
-        ? state.radios.slice(0, 20).map(radio => ({
-            text: String(radio?.text || '').trim().slice(0, 80),
-            checked: radio?.checked === true,
-            disabled: radio?.disabled === true,
-        }))
-        : [];
-    const safeReadErrors = Array.isArray(state?.readErrors)
-        ? state.readErrors.slice(0, 5).map(entry => ({
-            source: String(entry?.source || 'unknown').slice(0, 40),
-            message: String(entry?.message || '').slice(0, 160),
-        }))
-        : [];
-    return {
+    const buttonTextStr = typeof state?.buttonText === 'string' ? state.buttonText.trim() : '';
+    const selectionLabelStr = typeof state?.selectionLabel === 'string' ? state.selectionLabel.trim() : '';
+    const radios = Array.isArray(state?.radios) ? state.radios.slice(0, 50) : [];
+    const readErrors = Array.isArray(state?.readErrors) ? state.readErrors.slice(0, 5) : [];
+    const resolvedErrorCode = errorCode
+        ? classifyModelSelectionErrorCode(errorCode)
+        : (!buttonFound ? 'picker_button_missing' : (!confirmed ? 'selection_unconfirmed' : null));
+    return sanitizeModelSelectionDiagnostic({
         confirmed: confirmed === true,
         button_found: Boolean(buttonFound),
-        button_text: state?.buttonText ? String(state.buttonText).trim().slice(0, 120) : null,
-        selection_label: state?.selectionLabel ? String(state.selectionLabel).trim().slice(0, 120) : null,
-        radios: safeRadios,
-        read_errors: safeReadErrors,
-        error_message: errorMessage ? String(errorMessage).slice(0, 240) : null,
-    };
+        button_text_present: buttonTextStr.length > 0,
+        button_text_len: buttonTextStr.length,
+        has_selection_label: selectionLabelStr.length > 0,
+        selection_label_kind: classifySelectionLabelKind(selectionLabelStr),
+        radio_count: radios.length,
+        checked_radio_count: radios.filter(r => r?.checked === true).length,
+        disabled_radio_count: radios.filter(r => r?.disabled === true).length,
+        has_instant_radio: radios.some(r => String(r?.text || '').trim().toLowerCase() === 'instant'),
+        has_thinking_radio: radios.some(r => CHATGPT_NON_INSTANT_PRESETS.includes(String(r?.text || '').trim().toLowerCase())),
+        read_errors: readErrors,
+        error_code: resolvedErrorCode,
+    });
 }
 
 // Select the website model before an explicit new-chat send. Returns a
@@ -391,25 +453,25 @@ async function selectModel(page, codeName, meta = {}) {
         }
 
         await page.keyboard.press('Escape').catch(() => {});
+        const diagnostic = buildModelSelectionDiagnostic({ confirmed, buttonFound: true, state });
         if (!confirmed) {
             logger.warn('adapter',
-                `Model ${codeName} not confirmed: button=${JSON.stringify(state.buttonText)} ` +
-                `label=${JSON.stringify(state.selectionLabel)} radios=${JSON.stringify(state.radios)}`, meta);
+                `Model ${codeName} not confirmed: label_kind=${diagnostic.selection_label_kind} ` +
+                `radios=${diagnostic.radio_count} read_errors=${diagnostic.read_error_count}`, meta);
         } else {
             logger.info('adapter',
-                `Model confirmed: ${codeName} button=${JSON.stringify(state.buttonText)} ` +
-                `label=${JSON.stringify(state.selectionLabel)}`, meta);
+                `Model confirmed: ${codeName} label_kind=${diagnostic.selection_label_kind} ` +
+                `radios=${diagnostic.radio_count}`, meta);
         }
-        return buildModelSelectionDiagnostic({ confirmed, buttonFound: true, state });
-    } catch (e) {
-        const errorMessage = e?.message || String(e);
-        logger.warn('adapter', `Failed to select model: ${errorMessage}`, meta);
+        return diagnostic;
+    } catch {
+        logger.warn('adapter', 'Failed to select model: selector_exception', meta);
         await page.keyboard.press('Escape').catch(() => { });
         return buildModelSelectionDiagnostic({
             confirmed: false,
             buttonFound: buttonVisible,
             state: lastState,
-            errorMessage,
+            errorCode: 'selector_exception',
         });
     }
 }

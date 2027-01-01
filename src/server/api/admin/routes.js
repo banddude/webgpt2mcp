@@ -64,6 +64,7 @@ import {
     parseChatGptConversationReference,
     resolveChatGptConversationUrl,
     selectChatGptModel,
+    sanitizeModelSelectionDiagnostic,
     findChatInput,
     focusChatGptInput,
     findChatGptSendButton,
@@ -1037,16 +1038,7 @@ export function createAdminRouter(context) {
                     const modelConfirmed = modelSelection === true || modelSelection?.confirmed === true;
                     if (!modelConfirmed) {
                         logger.error('Admin', 'Instant model selection unconfirmed; refusing to send new chat on site default');
-                        const modelDiagnostic = modelSelection && typeof modelSelection === 'object'
-                            ? {
-                                button_found: Boolean(modelSelection.button_found),
-                                button_text: modelSelection.button_text ?? null,
-                                selection_label: modelSelection.selection_label ?? null,
-                                radios: Array.isArray(modelSelection.radios) ? modelSelection.radios : [],
-                                read_errors: Array.isArray(modelSelection.read_errors) ? modelSelection.read_errors : [],
-                                error_message: modelSelection.error_message ?? null,
-                            }
-                            : null;
+                        const modelDiagnostic = sanitizeModelSelectionDiagnostic(modelSelection);
                         return {
                             ok: false,
                             error: 'instant_model_selection_unconfirmed',
