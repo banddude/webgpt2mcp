@@ -1,10 +1,80 @@
+function normalizeTargetMismatch(result, page, defaultError = 'new_chat_navigation_mismatch') {
+    if (result === true || result === undefined) return null;
+    if (result === false) {
+        return {
+            ok: false,
+            submitted: false,
+            submission_attempted: false,
+            retry_automatically: false,
+            error: defaultError,
+            actual_url: page?.url?.() ?? null,
+        };
+    }
+    if (result && result.ok === false) {
+        return {
+            ok: false,
+            submitted: false,
+            submission_attempted: false,
+            retry_automatically: false,
+            error: result.error || defaultError,
+            actual_url: result.actual_url ?? page?.url?.() ?? null,
+        };
+    }
+    return null;
+}
+
+class TargetNavigationMismatchError extends Error {
+    constructor(mismatch) {
+        super(mismatch?.error || 'target_navigation_mismatch');
+        this.name = 'TargetNavigationMismatchError';
+        this.mismatch = mismatch;
+    }
+}
+
+async function verifyBoundTarget(locator, page, verifyTarget) {
+    if (typeof verifyTarget !== 'function') return null;
+    const pageMismatch = normalizeTargetMismatch(verifyTarget(page), page);
+    if (pageMismatch) return pageMismatch;
+    if (!locator) return null;
+    if (typeof locator.page === 'function' && page && locator.page() !== page) {
+        return normalizeTargetMismatch({ ok: false, actual_url: page?.url?.() ?? null }, page);
+    }
+    if (typeof locator.evaluate === 'function') {
+        let info;
+        try {
+            info = await locator.evaluate(el => ({
+                href: el?.ownerDocument?.location?.href ?? null,
+                sameDoc: typeof document !== 'undefined' ? el?.ownerDocument === document : true,
+                isConnected: el?.isConnected !== false,
+            }));
+        } catch {
+            return normalizeTargetMismatch({ ok: false, actual_url: page?.url?.() ?? null }, page);
+        }
+        if (info && (info.sameDoc === false || info.isConnected === false)) {
+            return normalizeTargetMismatch({ ok: false, actual_url: info.href ?? page?.url?.() ?? null }, page);
+        }
+        if (typeof info?.href === 'string') {
+            const docMismatch = normalizeTargetMismatch(verifyTarget({ url: () => info.href }), page);
+            if (docMismatch) return docMismatch;
+        }
+        // Re-check page URL after async evaluate to close any drift window.
+        const postEvalMismatch = normalizeTargetMismatch(verifyTarget(page), page);
+        if (postEvalMismatch) return postEvalMismatch;
+    }
+    return null;
+}
+
 /** Exact composer input and one submission action. No response observer or retry. */
-export async function fillExactPrompt(composer, prompt, readText) {
+export async function fillExactPrompt(composer, prompt, readText, { page = null, verifyTarget = null } = {}) {
     // Long prompts (2k+ chars, aiva #1151) need more than 5s to fill and
     // render; scale the timeout and poll readback instead of one instant read.
     const timeout = Math.min(60000, Math.max(15000, prompt.length * 10));
     let actual = '';
     for (let attempt = 0; attempt < 2; attempt++) {
+        const preFillMismatch = await verifyBoundTarget(composer, page, verifyTarget);
+        if (preFillMismatch) {
+            throw new TargetNavigationMismatchError(preFillMismatch);
+        }
         await composer.fill(prompt, { timeout });
         const deadline = Date.now() + 5000;
         do {
@@ -33,18 +103,29 @@ export async function fillExactPrompt(composer, prompt, readText) {
 }
 
 /** Reacquire a rerendered composer only before the one submission attempt. */
-export async function prepareNewChatPrompt(locateAndFocus, prompt, readText) {
+export async function prepareNewChatPrompt(locateAndFocus, prompt, readText, { page = null, verifyTarget = null } = {}) {
     for (let attempt = 0; attempt < 2; attempt++) {
+        const beforeLocateMismatch = verifyTarget ? normalizeTargetMismatch(verifyTarget(page), page) : null;
+        if (beforeLocateMismatch) {
+            return { composer: null, exact: false, aborted: beforeLocateMismatch };
+        }
         try {
             const composer = await locateAndFocus();
-            const exact = await fillExactPrompt(composer, prompt, readText);
+            const afterFocusMismatch = await verifyBoundTarget(composer, page, verifyTarget);
+            if (afterFocusMismatch) {
+                return { composer: null, exact: false, aborted: afterFocusMismatch };
+            }
+            const exact = await fillExactPrompt(composer, prompt, readText, { page, verifyTarget });
             // The normal reader returns empty text when its node disappears.
             if (!exact && typeof composer.isVisible === 'function'
                 && !(await composer.isVisible().catch(() => false))) {
                 throw new Error('composer detached during verification');
             }
-            return { composer, exact };
+            return { composer, exact, aborted: null };
         } catch (error) {
+            if (error instanceof TargetNavigationMismatchError) {
+                return { composer: null, exact: false, aborted: error.mismatch };
+            }
             if (attempt || !/detach|not attached/i.test(String(error?.message || error))) throw error;
         }
     }
@@ -116,31 +197,7 @@ export async function submitTurnOnce({
     onAttempt = () => {},
     verifyTarget = () => ({ ok: true }),
 }) {
-    const checkTarget = () => {
-        const result = verifyTarget(page);
-        if (result === true) return null;
-        if (result === false) {
-            return {
-                ok: false,
-                submitted: false,
-                submission_attempted: false,
-                retry_automatically: false,
-                error: 'new_chat_navigation_mismatch',
-                actual_url: page?.url?.() ?? null,
-            };
-        }
-        if (result && result.ok === false) {
-            return {
-                ok: false,
-                submitted: false,
-                submission_attempted: false,
-                retry_automatically: false,
-                error: result.error || 'new_chat_navigation_mismatch',
-                actual_url: result.actual_url ?? page?.url?.() ?? null,
-            };
-        }
-        return null;
-    };
+    const checkTarget = () => normalizeTargetMismatch(verifyTarget(page), page);
 
     const beforeSubmit = () => {
         if (cancelled()) return { ok: false, submitted: false, error: 'caller_disconnected' };
@@ -158,8 +215,9 @@ export async function submitTurnOnce({
     try {
         if (button) {
             const click = await clickControl(page, button, {
-                beforeActivate: () => {
-                    const abort = beforeSubmit();
+                beforeActivate: async () => {
+                    if (cancelled()) return { ok: false, submitted: false, error: 'caller_disconnected' };
+                    const abort = await verifyBoundTarget(button, page, verifyTarget);
                     if (abort) return abort;
                     attempted = true;
                     onAttempt();
@@ -173,7 +231,8 @@ export async function submitTurnOnce({
         if (overlay.visible) return { ok: false, submitted: false, error: 'conversation_rate_limit_modal' };
         const composer = await waitForComposer(page);
         await composer.focus();
-        const beforeEnterAbort = beforeSubmit();
+        if (cancelled()) return { ok: false, submitted: false, error: 'caller_disconnected' };
+        const beforeEnterAbort = await verifyBoundTarget(composer, page, verifyTarget);
         if (beforeEnterAbort) return beforeEnterAbort;
         attempted = true;
         onAttempt();

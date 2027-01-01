@@ -7,7 +7,9 @@ import vm from 'node:vm';
 import { confirmNewUserTurnFromCloud, confirmNewUserTurnWithRetry } from '../src/server/chatgptNewTurnConfirmation.js';
 import {
     conversationIdFromCanonicalChatGptUrl,
+    fillExactPrompt,
     isCanonicalChatGptNewChatUrl,
+    prepareNewChatPrompt,
     submitTurnOnce,
     verifyChatGptConversationTarget,
     verifyChatGptNewChatTarget,
@@ -153,7 +155,7 @@ test('submitTurnOnce rejects fake origin and pre-click URL drift during async wa
             page,
             verifyTarget: verifyChatGptNewChatTarget,
             findSendButton: async () => { finds++; return {}; },
-            clickControl: async (_p, _b, { beforeActivate }) => { if (beforeActivate()) return { aborted: true }; clicks++; },
+            clickControl: async (_p, _b, { beforeActivate }) => { if (await beforeActivate()) return { aborted: true }; clicks++; },
             clearModal: async () => ({ visible: false }),
             waitForComposer: async () => ({ focus: async () => {} }),
             onAttempt: () => { attempts++; },
@@ -178,7 +180,7 @@ test('submitTurnOnce rejects fake origin and pre-click URL drift during async wa
             verifyTarget: verifyChatGptNewChatTarget,
             findSendButton: async () => { currentUrl = `https://chatgpt.com/c/${idA}`; return {}; },
             clickControl: async (_p, _b, { beforeActivate }) => {
-                const abort = beforeActivate();
+                const abort = await beforeActivate();
                 if (abort) return { aborted: true, result: abort };
                 clicks++;
             },
@@ -208,7 +210,7 @@ test('submitTurnOnce rejects fake origin and pre-click URL drift during async wa
             clickControl: async (_p, _b, { beforeActivate }) => {
                 await Promise.resolve();
                 currentUrl = 'https://chatgpt.com:8443/';
-                const abort = beforeActivate();
+                const abort = await beforeActivate();
                 if (abort) return { aborted: true, result: abort };
                 clicks++;
             },
@@ -259,7 +261,7 @@ test('submitTurnOnce rejects fake origin and pre-click URL drift during async wa
             verifyTarget: verifyChatGptNewChatTarget,
             findSendButton: async () => ({}),
             clickControl: async (_p, _b, { beforeActivate }) => {
-                const abort = beforeActivate();
+                const abort = await beforeActivate();
                 if (abort) return { aborted: true, result: abort };
                 throw new Error('click timed out after dispatch');
             },
@@ -298,7 +300,7 @@ test('verifyChatGptConversationTarget rejects A->B drift and fake-origin A using
         findSendButton: async () => ({}),
         clickControl: async (_p, _b, { beforeActivate }) => {
             currentUrl = `https://chatgpt.com/c/${idB}`;
-            const abort = beforeActivate();
+            const abort = await beforeActivate();
             if (abort) return { aborted: true, result: abort };
             clicks++;
         },
@@ -313,6 +315,173 @@ test('verifyChatGptConversationTarget rejects A->B drift and fake-origin A using
     assert.equal(clicks, 0);
 });
 
+test('prepareNewChatPrompt and fillExactPrompt refuse prompt entry on post-await drift and document-bound composer mismatch', async () => {
+    const secretPrompt = 'private-fixture-text';
+
+    // 1. Drift before locateAndFocus (e.g. during model selection / count await)
+    {
+        let locates = 0, fills = 0;
+        const page = { url: () => 'https://evil.com/' };
+        const res = await prepareNewChatPrompt(
+            async () => { locates++; return { fill: async () => { fills++; } }; },
+            secretPrompt,
+            async () => '',
+            { page, verifyTarget: verifyChatGptNewChatTarget },
+        );
+        assert.equal(locates, 0);
+        assert.equal(fills, 0);
+        assert.equal(res.exact, false);
+        assert.equal(res.aborted?.error, 'new_chat_navigation_mismatch');
+        assert.equal(res.aborted?.submitted, false);
+        assert.equal(res.aborted?.submission_attempted, false);
+        assert.equal(res.aborted?.retry_automatically, false);
+    }
+
+    // 2. Drift during await locateAndFocus() (focus wait)
+    {
+        let currentUrl = 'https://chatgpt.com/';
+        let fills = 0;
+        const page = { url: () => currentUrl };
+        const composer = {
+            page: () => page,
+            fill: async () => { fills++; },
+        };
+        const res = await prepareNewChatPrompt(
+            async () => { currentUrl = 'https://chatgpt.com/c/11111111-1111-1111-1111-111111111111'; return composer; },
+            secretPrompt,
+            async () => '',
+            { page, verifyTarget: verifyChatGptNewChatTarget },
+        );
+        assert.equal(fills, 0);
+        assert.equal(res.exact, false);
+        assert.equal(res.aborted?.error, 'new_chat_navigation_mismatch');
+        assert.equal(res.aborted?.actual_url, 'https://chatgpt.com/c/11111111-1111-1111-1111-111111111111');
+        assert.equal(res.aborted?.submitted, false);
+        assert.equal(res.aborted?.submission_attempted, false);
+    }
+
+    // 3. Document-bound composer mismatch: foreign document href, detached node, or mismatched page
+    for (const [label, makeComposer] of [
+        ['foreign ownerDocument href', page => ({
+            page: () => page,
+            evaluate: async () => ({ href: 'https://evil.com/', sameDoc: true, isConnected: true }),
+            fill: async () => { throw new Error('must not fill'); },
+        })],
+        ['different ownerDocument', page => ({
+            page: () => page,
+            evaluate: async () => ({ href: 'https://chatgpt.com/', sameDoc: false, isConnected: true }),
+            fill: async () => { throw new Error('must not fill'); },
+        })],
+        ['disconnected composer node', page => ({
+            page: () => page,
+            evaluate: async () => ({ href: 'https://chatgpt.com/', sameDoc: true, isConnected: false }),
+            fill: async () => { throw new Error('must not fill'); },
+        })],
+        ['mismatched locator.page()', () => ({
+            page: () => ({ url: () => 'https://chatgpt.com/' }),
+            fill: async () => { throw new Error('must not fill'); },
+        })],
+        ['evaluate throws (fail closed)', page => ({
+            page: () => page,
+            evaluate: async () => { throw new Error('execution context destroyed'); },
+            fill: async () => { throw new Error('must not fill'); },
+        })],
+    ]) {
+        const page = { url: () => 'https://chatgpt.com/' };
+        const res = await prepareNewChatPrompt(
+            async () => makeComposer(page),
+            secretPrompt,
+            async () => '',
+            { page, verifyTarget: verifyChatGptNewChatTarget },
+        );
+        assert.equal(res.exact, false, label);
+        assert.equal(res.aborted?.error, 'new_chat_navigation_mismatch', label);
+        assert.equal(res.aborted?.submitted, false, label);
+        assert.equal(res.aborted?.submission_attempted, false, label);
+        assert.equal(res.aborted?.retry_automatically, false, label);
+    }
+
+    // 4. Drift before fill inside fillExactPrompt directly (e.g. sendExactTurn path)
+    {
+        const page = { url: () => 'https://chatgpt.com/c/11111111-1111-1111-1111-111111111111' };
+        let fills = 0;
+        const composer = {
+            page: () => page,
+            evaluate: async () => ({ href: 'https://chatgpt.com/c/22222222-2222-2222-2222-222222222222', sameDoc: true, isConnected: true }),
+            fill: async () => { fills++; },
+        };
+        await assert.rejects(
+            () => fillExactPrompt(composer, secretPrompt, async () => '', {
+                page,
+                verifyTarget: p => verifyChatGptConversationTarget(p, '11111111-1111-1111-1111-111111111111'),
+            }),
+            err => err?.name === 'TargetNavigationMismatchError'
+                && err?.mismatch?.error === 'conversation_navigation_mismatch'
+                && err?.mismatch?.submitted === false
+                && err?.mismatch?.submission_attempted === false,
+        );
+        assert.equal(fills, 0);
+    }
+});
+
+test('submitTurnOnce rejects document-bound control/composer drift before click and before Enter', async () => {
+    const page = { url: () => 'https://chatgpt.com/' };
+
+    // Button path: button bound to foreign document
+    {
+        let clicks = 0, attempts = 0;
+        const button = {
+            page: () => page,
+            evaluate: async () => ({ href: 'https://evil.com/', sameDoc: true, isConnected: true }),
+        };
+        const res = await submitTurnOnce({
+            page,
+            verifyTarget: verifyChatGptNewChatTarget,
+            findSendButton: async () => button,
+            clickControl: async (_p, _b, { beforeActivate }) => {
+                const abort = await beforeActivate();
+                if (abort) return { aborted: true, result: abort };
+                clicks++;
+            },
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => ({ focus: async () => {} }),
+            onAttempt: () => { attempts++; },
+        });
+        assert.equal(res.ok, false);
+        assert.equal(res.error, 'new_chat_navigation_mismatch');
+        assert.equal(res.submitted, false);
+        assert.equal(res.submission_attempted, false);
+        assert.equal(res.retry_automatically, false);
+        assert.equal(clicks, 0);
+        assert.equal(attempts, 0);
+    }
+
+    // Keyboard path: composer bound to foreign document before Enter
+    {
+        let enters = 0, attempts = 0;
+        const res = await submitTurnOnce({
+            page: { ...page, keyboard: { press: async () => { enters++; } } },
+            verifyTarget: verifyChatGptNewChatTarget,
+            findSendButton: async () => null,
+            clickControl: async () => {},
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => ({
+                page: () => page,
+                focus: async () => {},
+                evaluate: async () => ({ href: 'https://chatgpt.com/c/11111111-1111-1111-1111-111111111111', sameDoc: true, isConnected: true }),
+            }),
+            onAttempt: () => { attempts++; },
+        });
+        assert.equal(res.ok, false);
+        assert.equal(res.error, 'new_chat_navigation_mismatch');
+        assert.equal(res.submitted, false);
+        assert.equal(res.submission_attempted, false);
+        assert.equal(res.retry_automatically, false);
+        assert.equal(enters, 0);
+        assert.equal(attempts, 0);
+    }
+});
+
 test('routes.js wires canonical HTTPS guards and beforeActivate target verification into both submit paths', () => {
     const dir = path.dirname(fileURLToPath(import.meta.url));
     const routes = fs.readFileSync(path.join(dir, '../src/server/api/admin/routes.js'), 'utf8');
@@ -324,7 +493,11 @@ test('routes.js wires canonical HTTPS guards and beforeActivate target verificat
     assert.match(routes, /if \(!isCanonicalChatGptNewChatUrl\(preSubmitUrl\)\) \{\s*return \{ ok: false, error: 'new_chat_navigation_mismatch', submitted: false, submission_attempted: false, retry_automatically: false, actual_url: preSubmitUrl \};/);
 
     // clickVerifiedChatGptControl calls beforeActivate immediately before locator.click
-    assert.match(routes, /const abort = beforeActivate\(\);\s*if \(abort\) return \{ aborted: true, result: abort \};/);
+    assert.match(routes, /const abort = await beforeActivate\(\);\s*if \(abort\) return \{ aborted: true, result: abort \};/);
+    assert.match(routes, /const afterModelTarget = verifyChatGptNewChatTarget\(page\);/);
+    assert.match(routes, /const afterCountTarget = verifyChatGptNewChatTarget\(page\);/);
+    assert.match(routes, /prepareNewChatPrompt\(\s*\(\) => focusChatGptInput\(page, \{ timeout: 15000 \}\),\s*prompt,\s*readChatInputText,\s*\{ page, verifyTarget: verifyChatGptNewChatTarget \},\s*\);\s*if \(aborted\) return aborted;/);
+    assert.match(routes, /fillExactPrompt\(composer, prompt, readChatInputText, \{\s*page,\s*verifyTarget: p => verifyChatGptConversationTarget\(p, convId\),\s*\}\)/);
 
     // Both submit callers pass verifyTarget
     assert.match(routes, /submitVerifiedChatGptTurn\(page, \{\s*verifyTarget: p => verifyChatGptConversationTarget\(p, convId\),\s*\}\)/);

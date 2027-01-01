@@ -798,7 +798,7 @@ export function createAdminRouter(context) {
             const clickVerifiedChatGptControl = async (page, locator, { beforeActivate } = {}) => {
                 const overlay = await clearConversationRateLimitModal(page);
                 if (beforeActivate) {
-                    const abort = beforeActivate();
+                    const abort = await beforeActivate();
                     if (abort) return { aborted: true, result: abort };
                 }
                 if (overlay.visible) {
@@ -976,7 +976,18 @@ export function createAdminRouter(context) {
                 }
 
                 // Replace any draft text and verify the entire supplied message before sending.
-                const exact = await fillExactPrompt(composer, prompt, readChatInputText);
+                let exact = false;
+                try {
+                    exact = await fillExactPrompt(composer, prompt, readChatInputText, {
+                        page,
+                        verifyTarget: p => verifyChatGptConversationTarget(p, convId),
+                    });
+                } catch (error) {
+                    if (error?.name === 'TargetNavigationMismatchError' && error.mismatch) {
+                        return error.mismatch;
+                    }
+                    throw error;
+                }
                 if (!exact) {
                         logger.warn('Admin', `composer mismatch expected=${prompt.length} actual=${(await readChatInputText(composer)).length}`);
                     return {
@@ -1070,10 +1081,25 @@ export function createAdminRouter(context) {
                         };
                     }
 
+                    const afterModelTarget = verifyChatGptNewChatTarget(page);
+                    if (!afterModelTarget.ok) {
+                        return { ok: false, error: afterModelTarget.error, submitted: false, submission_attempted: false, retry_automatically: false, actual_url: afterModelTarget.actual_url };
+                    }
+
                     const userMessages = page.locator('[data-message-author-role="user"]');
                     const userCountBefore = await userMessages.count().catch(() => 0);
-                    const { composer, exact } = await prepareNewChatPrompt(
-                        () => focusChatGptInput(page, { timeout: 15000 }), prompt, readChatInputText);
+                    const afterCountTarget = verifyChatGptNewChatTarget(page);
+                    if (!afterCountTarget.ok) {
+                        return { ok: false, error: afterCountTarget.error, submitted: false, submission_attempted: false, retry_automatically: false, actual_url: afterCountTarget.actual_url };
+                    }
+
+                    const { composer, exact, aborted } = await prepareNewChatPrompt(
+                        () => focusChatGptInput(page, { timeout: 15000 }),
+                        prompt,
+                        readChatInputText,
+                        { page, verifyTarget: verifyChatGptNewChatTarget },
+                    );
+                    if (aborted) return aborted;
                     if (!exact) {
                         logger.warn('Admin', `composer mismatch expected=${prompt.length} actual=${(await readChatInputText(composer)).length}`);
                         return {
