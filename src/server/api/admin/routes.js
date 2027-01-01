@@ -1101,7 +1101,7 @@ export function createAdminRouter(context) {
                                         acceptance_confirmed_by: 'dom',
                                         response_started: null,
                                         stream_status_after: null,
-                                        model_selected: modelSelected,
+                                        model_selected: modelConfirmed,
                                     };
                                 }
                             }
@@ -1118,7 +1118,7 @@ export function createAdminRouter(context) {
                                     acceptance_confirmed_by: 'ui_new_generation',
                                     response_started: true,
                                     stream_status_after: null,
-                                    model_selected: modelSelected,
+                                    model_selected: modelConfirmed,
                                 };
                             }
                             await page.waitForTimeout(200);
@@ -1139,7 +1139,7 @@ export function createAdminRouter(context) {
                                 exact_user_turn_confirmed: true,
                                 acceptance_confirmed_by: 'cloud_exact_user_turn',
                                 response_started: null, stream_status_after: null,
-                                model_selected: modelSelected,
+                                model_selected: modelConfirmed,
                             };
                         }
                         return {
