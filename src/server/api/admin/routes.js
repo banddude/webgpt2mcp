@@ -887,14 +887,24 @@ export function createAdminRouter(context) {
                 const deadline = Date.now() + timeoutMs;
                 let lastText = '';
                 let count = countBefore;
-                while (Date.now() < deadline) {
-                    if (normalizeChatUrl(page.url()) !== targetUrl) {
-                        return { accepted: false, count, lastText, error: 'conversation_navigation_mismatch', actual_url: page.url() };
+                const urlMismatch = () => {
+                    const actualUrl = page.url();
+                    if (normalizeChatUrl(actualUrl) !== targetUrl) {
+                        return { accepted: false, count, lastText, error: 'conversation_navigation_mismatch', actual_url: actualUrl };
                     }
+                    return null;
+                };
+                while (Date.now() < deadline) {
+                    const beforeReadMismatch = urlMismatch();
+                    if (beforeReadMismatch) return beforeReadMismatch;
 
                     count = await userMessages.count().catch(() => countBefore);
+                    const afterCountMismatch = urlMismatch();
+                    if (afterCountMismatch) return afterCountMismatch;
                     if (count > countBefore) {
                         lastText = (await userMessages.last().innerText().catch(() => '')).trim();
+                        const afterTextMismatch = urlMismatch();
+                        if (afterTextMismatch) return afterTextMismatch;
                         if (normalizeVisibleText(lastText) === normalizeVisibleText(prompt)) {
                             return { accepted: true, count, lastText, confirmed_by: 'dom' };
                         }
@@ -906,6 +916,8 @@ export function createAdminRouter(context) {
                     // exact target chat accepted the turn and began the new response.
                     const composerText = (await readChatInputText(composer)).trim();
                     const stopVisible = await stopButton.isVisible().catch(() => false);
+                    const afterUiMismatch = urlMismatch();
+                    if (afterUiMismatch) return afterUiMismatch;
                     if (!normalizeVisibleText(composerText) && stopVisible) {
                         return { accepted: true, count, lastText, confirmed_by: 'ui_new_generation' };
                     }
@@ -1062,6 +1074,10 @@ export function createAdminRouter(context) {
                     };
                     }
 
+                    if (conversationIdFromPageUrl(page.url())) {
+                        return { ok: false, error: 'new_chat_navigation_mismatch', submitted: false, actual_url: page.url() };
+                    }
+
                     try {
                         const submission = await submitVerifiedChatGptTurn(page);
                         if (!submission.ok) {
@@ -1071,14 +1087,37 @@ export function createAdminRouter(context) {
                         let latestUserText = '';
                         let stopVisible = false;
                         let capturedConversationId = null;
+                        const urlDriftedFromCaptured = () => {
+                            if (!capturedConversationId) return null;
+                            const currentUrl = page.url();
+                            if (conversationIdFromPageUrl(currentUrl) !== capturedConversationId) {
+                                return {
+                                    ok: false,
+                                    submitted: null,
+                                    submission_attempted: true,
+                                    retry_automatically: false,
+                                    error: 'conversation_navigation_mismatch',
+                                    conversation_id: capturedConversationId,
+                                    conversation_url: `https://chatgpt.com/c/${capturedConversationId}`,
+                                    actual_url: currentUrl,
+                                };
+                            }
+                            return null;
+                        };
                         while (Date.now() < deadline) {
                             // Only the post-click page URL identifies a new chat. A
                             // response event from the restored page can belong to an
                             // older conversation that ChatGPT is still loading.
                             capturedConversationId = conversationIdFromPageUrl(page.url()) || capturedConversationId;
+                            const beforeReadDrift = urlDriftedFromCaptured();
+                            if (beforeReadDrift) return beforeReadDrift;
                             const count = await userMessages.count().catch(() => userCountBefore);
+                            const afterCountDrift = urlDriftedFromCaptured();
+                            if (afterCountDrift) return afterCountDrift;
                             if (count > userCountBefore) {
                                 latestUserText = (await userMessages.last().innerText().catch(() => '')).trim();
+                                const afterTextDrift = urlDriftedFromCaptured();
+                                if (afterTextDrift) return afterTextDrift;
                                 if (normalizeVisibleText(latestUserText) === normalizeVisibleText(prompt)) {
                                     if (!capturedConversationId) {
                                         await page.waitForTimeout(250);
@@ -1101,6 +1140,8 @@ export function createAdminRouter(context) {
 
                             stopVisible = await page.locator(CHATGPT_STOP_BUTTON_SELECTOR).first().isVisible().catch(() => false);
                             const composerEmpty = !normalizeVisibleText(await readChatInputText(composer));
+                            const afterUiDrift = urlDriftedFromCaptured();
+                            if (afterUiDrift) return afterUiDrift;
                             if (capturedConversationId && composerEmpty && stopVisible) {
                                 return {
                                     ok: true,
