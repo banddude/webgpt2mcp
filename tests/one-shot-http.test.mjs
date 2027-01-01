@@ -130,7 +130,7 @@ test('actual HTTP dispatch fills exact text once and returns a URL while the fak
     // The busy-409 below now comes from the FIFO wait cap instead of a boolean refusal;
     // the cap is read at queue creation, so shrink it here to keep the timeout instant.
     const previousControlWaitMs = process.env.WEBGPT2MCP_CONTROL_WAIT_MS;
-    process.env.WEBGPT2MCP_CONTROL_WAIT_MS = '1';
+    process.env.WEBGPT2MCP_CONTROL_WAIT_MS = '25';
     const { page, state } = fakePage();
     const queue = createQueueManager({}, { initBrowser: async () => ({ poolManager: { getFirstPage: () => page } }) });
     let inspectCalls = 0;
