@@ -1,7 +1,7 @@
 name: One-shot website controls
 on:
   pull_request:
-    branches: [chatgpt-web-management-wip]
+    branches: [chatgpt-web-management-wip, main]
 permissions:
   contents: read
 jobs:
