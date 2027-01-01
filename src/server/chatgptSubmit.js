@@ -31,36 +31,116 @@ class TargetNavigationMismatchError extends Error {
     }
 }
 
-async function verifyBoundTarget(locator, page, verifyTarget) {
-    if (typeof verifyTarget !== 'function') return null;
-    const pageMismatch = normalizeTargetMismatch(verifyTarget(page), page);
-    if (pageMismatch) return pageMismatch;
-    if (!locator) return null;
+function resolveDefaultMismatchError(verifyTarget, fallback = 'new_chat_navigation_mismatch') {
+    if (typeof verifyTarget !== 'function') return fallback;
+    try {
+        const probe = verifyTarget({ url: () => 'about:blank' });
+        if (probe && typeof probe.error === 'string' && probe.error) return probe.error;
+    } catch {
+        // Fall through to default.
+    }
+    return fallback;
+}
+
+function isNavigationOrDetachedError(error) {
+    return /execution context|navigat|detach|not attached|stale|target closed|frame was detached/i.test(
+        String(error?.message || error),
+    );
+}
+
+/**
+ * Pin a Locator to its concrete ElementHandle (when supported) and prove it
+ * belongs to the verified document and page before any action runs.
+ * Fails closed when locator/document proof is missing, invalid, or detached.
+ */
+export async function pinBoundTarget(locator, page, verifyTarget, { timeout = 5000 } = {}) {
+    const noopDispose = async () => {};
+    if (typeof verifyTarget !== 'function') {
+        return { target: locator, pinned: false, info: null, dispose: noopDispose, mismatch: null };
+    }
+    const defaultError = resolveDefaultMismatchError(verifyTarget);
+    const fail = (actualUrl = page?.url?.() ?? null, result = null) => ({
+        target: null,
+        pinned: false,
+        info: null,
+        dispose: noopDispose,
+        mismatch: normalizeTargetMismatch(result || { ok: false, actual_url: actualUrl }, page, defaultError),
+    });
+
+    const pageMismatch = normalizeTargetMismatch(verifyTarget(page), page, defaultError);
+    if (pageMismatch) return fail(pageMismatch.actual_url, pageMismatch);
+
+    if (!locator) return fail();
     if (typeof locator.page === 'function' && page && locator.page() !== page) {
-        return normalizeTargetMismatch({ ok: false, actual_url: page?.url?.() ?? null }, page);
+        return fail();
     }
-    if (typeof locator.evaluate === 'function') {
-        let info;
+
+    let target = locator;
+    let ownsHandle = false;
+    const dispose = async () => {
+        if (ownsHandle && typeof target?.dispose === 'function') {
+            await target.dispose().catch(() => {});
+        }
+    };
+
+    if (typeof locator.elementHandle === 'function') {
+        let handle;
         try {
-            info = await locator.evaluate(el => ({
-                href: el?.ownerDocument?.location?.href ?? null,
-                sameDoc: typeof document !== 'undefined' ? el?.ownerDocument === document : true,
-                isConnected: el?.isConnected !== false,
-            }));
+            handle = await locator.elementHandle({ timeout: Math.min(timeout, 15000) });
         } catch {
-            return normalizeTargetMismatch({ ok: false, actual_url: page?.url?.() ?? null }, page);
+            return fail();
         }
-        if (info && (info.sameDoc === false || info.isConnected === false)) {
-            return normalizeTargetMismatch({ ok: false, actual_url: info.href ?? page?.url?.() ?? null }, page);
+        if (!handle) return fail();
+        target = handle;
+        ownsHandle = true;
+        if (typeof target.page === 'function' && page && target.page() !== page) {
+            await dispose();
+            return fail();
         }
-        if (typeof info?.href === 'string') {
-            const docMismatch = normalizeTargetMismatch(verifyTarget({ url: () => info.href }), page);
-            if (docMismatch) return docMismatch;
-        }
-        // Re-check page URL after async evaluate to close any drift window.
-        const postEvalMismatch = normalizeTargetMismatch(verifyTarget(page), page);
-        if (postEvalMismatch) return postEvalMismatch;
     }
+
+    // Fail closed if we have no document-proof evaluate method on the bound target.
+    if (typeof target.evaluate !== 'function') {
+        await dispose();
+        return fail();
+    }
+
+    let info;
+    try {
+        info = await target.evaluate(el => ({
+            href: el?.ownerDocument?.location?.href ?? null,
+            sameDoc: typeof document !== 'undefined' && !!el && el.ownerDocument === document,
+            isConnected: !!el && el.isConnected === true,
+        }));
+    } catch {
+        await dispose();
+        return fail();
+    }
+    if (!info || info.sameDoc !== true || info.isConnected !== true || typeof info.href !== 'string') {
+        await dispose();
+        return fail(typeof info?.href === 'string' ? info.href : (page?.url?.() ?? null));
+    }
+
+    const docMismatch = normalizeTargetMismatch(verifyTarget({ url: () => info.href }), page, defaultError);
+    if (docMismatch) {
+        await dispose();
+        return fail(docMismatch.actual_url, docMismatch);
+    }
+
+    // Re-check page URL after async pin + evaluate to close any drift window.
+    const postEvalMismatch = normalizeTargetMismatch(verifyTarget(page), page, defaultError);
+    if (postEvalMismatch) {
+        await dispose();
+        return fail(postEvalMismatch.actual_url, postEvalMismatch);
+    }
+
+    return { target, pinned: ownsHandle, info, dispose, mismatch: null };
+}
+
+async function verifyBoundTarget(locator, page, verifyTarget) {
+    const pin = await pinBoundTarget(locator, page, verifyTarget);
+    if (pin.mismatch) return pin.mismatch;
+    await pin.dispose();
     return null;
 }
 
@@ -69,20 +149,49 @@ export async function fillExactPrompt(composer, prompt, readText, { page = null,
     // Long prompts (2k+ chars, aiva #1151) need more than 5s to fill and
     // render; scale the timeout and poll readback instead of one instant read.
     const timeout = Math.min(60000, Math.max(15000, prompt.length * 10));
+    const defaultError = resolveDefaultMismatchError(verifyTarget);
     let actual = '';
     for (let attempt = 0; attempt < 2; attempt++) {
-        const preFillMismatch = await verifyBoundTarget(composer, page, verifyTarget);
-        if (preFillMismatch) {
-            throw new TargetNavigationMismatchError(preFillMismatch);
+        const pin = await pinBoundTarget(composer, page, verifyTarget, { timeout: Math.min(timeout, 15000) });
+        if (pin.mismatch) {
+            throw new TargetNavigationMismatchError(pin.mismatch);
         }
-        await composer.fill(prompt, { timeout });
-        const deadline = Date.now() + 5000;
-        do {
-            actual = await readText(composer);
-            const squashPoll = t => t.replace(/\s+/g, ' ').trim();
-            if (actual === prompt || squashPoll(actual) === squashPoll(prompt)) break;
-            await new Promise(r => setTimeout(r, 250));
-        } while (Date.now() < deadline);
+        const target = pin.target;
+        try {
+            if (typeof verifyTarget === 'function' && typeof target?.fill !== 'function') {
+                throw new TargetNavigationMismatchError(
+                    normalizeTargetMismatch({ ok: false, actual_url: page?.url?.() ?? null }, page, defaultError),
+                );
+            }
+            try {
+                await target.fill(prompt, { timeout });
+            } catch (error) {
+                if (typeof verifyTarget === 'function' && isNavigationOrDetachedError(error)) {
+                    throw new TargetNavigationMismatchError(
+                        normalizeTargetMismatch({ ok: false, actual_url: page?.url?.() ?? null }, page, defaultError),
+                    );
+                }
+                throw error;
+            }
+            const deadline = Date.now() + 5000;
+            do {
+                try {
+                    actual = await readText(target);
+                } catch (error) {
+                    if (typeof verifyTarget === 'function' && isNavigationOrDetachedError(error)) {
+                        throw new TargetNavigationMismatchError(
+                            normalizeTargetMismatch({ ok: false, actual_url: page?.url?.() ?? null }, page, defaultError),
+                        );
+                    }
+                    throw error;
+                }
+                const squashPoll = t => t.replace(/\s+/g, ' ').trim();
+                if (actual === prompt || squashPoll(actual) === squashPoll(prompt)) break;
+                await new Promise(r => setTimeout(r, 250));
+            } while (Date.now() < deadline);
+        } finally {
+            await pin.dispose();
+        }
         const squashRetry = t => t.replace(/\s+/g, ' ').trim();
         if (actual === prompt || squashRetry(actual) === squashRetry(prompt)) break;
     }
@@ -214,30 +323,55 @@ export async function submitTurnOnce({
     let attempted = false;
     try {
         if (button) {
-            const click = await clickControl(page, button, {
-                beforeActivate: async () => {
-                    if (cancelled()) return { ok: false, submitted: false, error: 'caller_disconnected' };
-                    const abort = await verifyBoundTarget(button, page, verifyTarget);
-                    if (abort) return abort;
-                    attempted = true;
-                    onAttempt();
-                    return null;
-                },
-            });
-            if (click && click.aborted) return click.result;
-            return { ok: true, submitted: true, method: 'button', click };
+            let pinnedButton = null;
+            try {
+                const click = await clickControl(page, button, {
+                    beforeActivate: async () => {
+                        if (cancelled()) return { ok: false, submitted: false, error: 'caller_disconnected' };
+                        const pin = await pinBoundTarget(button, page, verifyTarget, { timeout: 5000 });
+                        if (pin.mismatch) return pin.mismatch;
+                        pinnedButton = pin;
+                        attempted = true;
+                        onAttempt();
+                        return null;
+                    },
+                    getTarget: () => pinnedButton?.target || null,
+                });
+                if (click && click.aborted) return click.result;
+                return { ok: true, submitted: true, method: 'button', click };
+            } finally {
+                if (pinnedButton) await pinnedButton.dispose();
+            }
         }
         const overlay = await clearModal(page);
         if (overlay.visible) return { ok: false, submitted: false, error: 'conversation_rate_limit_modal' };
         const composer = await waitForComposer(page);
         await composer.focus();
         if (cancelled()) return { ok: false, submitted: false, error: 'caller_disconnected' };
-        const beforeEnterAbort = await verifyBoundTarget(composer, page, verifyTarget);
-        if (beforeEnterAbort) return beforeEnterAbort;
-        attempted = true;
-        onAttempt();
-        await page.keyboard.press('Enter');
-        return { ok: true, submitted: true, method: 'keyboard' };
+        const pinnedComposer = await pinBoundTarget(composer, page, verifyTarget, { timeout: 5000 });
+        if (pinnedComposer.mismatch) return pinnedComposer.mismatch;
+        try {
+            if (typeof verifyTarget === 'function') {
+                if (typeof pinnedComposer.target?.press !== 'function') {
+                    const defaultError = resolveDefaultMismatchError(verifyTarget);
+                    return normalizeTargetMismatch(
+                        { ok: false, actual_url: page?.url?.() ?? null },
+                        page,
+                        defaultError,
+                    );
+                }
+                attempted = true;
+                onAttempt();
+                await pinnedComposer.target.press('Enter');
+            } else {
+                attempted = true;
+                onAttempt();
+                await page.keyboard.press('Enter');
+            }
+            return { ok: true, submitted: true, method: 'keyboard' };
+        } finally {
+            await pinnedComposer.dispose();
+        }
     } catch (error) {
         // Even a visibility error can arrive after a click reached the website.
         // Surface uncertainty; never fall back to a second click or Enter.

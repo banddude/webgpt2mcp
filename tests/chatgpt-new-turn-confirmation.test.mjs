@@ -8,6 +8,7 @@ import { confirmNewUserTurnFromCloud, confirmNewUserTurnWithRetry } from '../src
 import {
     conversationIdFromCanonicalChatGptUrl,
     fillExactPrompt,
+    pinBoundTarget,
     isCanonicalChatGptNewChatUrl,
     prepareNewChatPrompt,
     submitTurnOnce,
@@ -256,14 +257,22 @@ test('submitTurnOnce rejects fake origin and pre-click URL drift during async wa
     {
         let attempts = 0;
         const page = { url: () => 'https://chatgpt.com/' };
+        const handle = {
+            page: () => page,
+            evaluate: async () => ({ href: 'https://chatgpt.com/', sameDoc: true, isConnected: true }),
+            click: async () => { throw new Error('click timed out after dispatch'); },
+            dispose: async () => {},
+        };
         const result = await submitTurnOnce({
             page,
             verifyTarget: verifyChatGptNewChatTarget,
-            findSendButton: async () => ({}),
-            clickControl: async (_p, _b, { beforeActivate }) => {
+            findSendButton: async () => ({ page: () => page, elementHandle: async () => handle }),
+            clickControl: async (_p, _b, { beforeActivate, getTarget }) => {
+                assert.equal(getTarget(), null);
                 const abort = await beforeActivate();
                 if (abort) return { aborted: true, result: abort };
-                throw new Error('click timed out after dispatch');
+                assert.equal(getTarget(), handle);
+                await getTarget().click();
             },
             clearModal: async () => ({ visible: false }),
             waitForComposer: async () => ({ focus: async () => {} }),
@@ -492,8 +501,11 @@ test('routes.js wires canonical HTTPS guards and beforeActivate target verificat
     // navigateNewChat and sendNewTurn pre-submit require exact canonical new-chat URL
     assert.match(routes, /if \(!isCanonicalChatGptNewChatUrl\(preSubmitUrl\)\) \{\s*return \{ ok: false, error: 'new_chat_navigation_mismatch', submitted: false, submission_attempted: false, retry_automatically: false, actual_url: preSubmitUrl \};/);
 
-    // clickVerifiedChatGptControl calls beforeActivate immediately before locator.click
+    // clickVerifiedChatGptControl calls beforeActivate and clicks the pinned handle from getTarget
     assert.match(routes, /const abort = await beforeActivate\(\);\s*if \(abort\) return \{ aborted: true, result: abort \};/);
+    assert.match(routes, /const target = typeof getTarget === 'function' \? getTarget\(\) : locator;/);
+    assert.match(routes, /await target\.click\(\{ force: true, timeout: 5000 \}\);/);
+    assert.match(routes, /await target\.click\(\{ timeout: 10000 \}\);/);
     assert.match(routes, /const afterModelTarget = verifyChatGptNewChatTarget\(page\);/);
     assert.match(routes, /const afterCountTarget = verifyChatGptNewChatTarget\(page\);/);
     assert.match(routes, /prepareNewChatPrompt\(\s*\(\) => focusChatGptInput\(page, \{ timeout: 15000 \}\),\s*prompt,\s*readChatInputText,\s*\{ page, verifyTarget: verifyChatGptNewChatTarget \},\s*\);\s*if \(aborted\) return aborted;/);
@@ -509,4 +521,195 @@ test('routes.js wires canonical HTTPS guards and beforeActivate target verificat
     assert.match(routes, /const afterWaitDrift = urlDriftedFromCaptured\(\);\s*if \(afterWaitDrift\) return afterWaitDrift;/);
     assert.match(routes, /const beforeCloudDrift = urlDriftedFromCaptured\(\);\s*if \(beforeCloudDrift\) return beforeCloudDrift;/);
     assert.match(routes, /const afterCloudDrift = urlDriftedFromCaptured\(\);\s*if \(afterCloudDrift\) return afterCloudDrift;/);
+});
+
+test('pinBoundTarget fails closed on missing or invalid locator/document proof and preserves conversation_navigation_mismatch', async () => {
+    const idA = '11111111-1111-1111-1111-111111111111';
+    const page = { url: () => `https://chatgpt.com/c/${idA}` };
+    const verifyConv = p => verifyChatGptConversationTarget(p, idA);
+
+    for (const [label, locator] of [
+        ['null locator', null],
+        ['no evaluate or elementHandle', { page: () => page }],
+        ['elementHandle returns null', { page: () => page, elementHandle: async () => null }],
+        ['elementHandle throws', { page: () => page, elementHandle: async () => { throw new Error('Execution context was destroyed'); } }],
+        ['sameDoc missing', { page: () => page, evaluate: async () => ({ href: `https://chatgpt.com/c/${idA}`, isConnected: true }) }],
+        ['sameDoc false', { page: () => page, evaluate: async () => ({ href: `https://chatgpt.com/c/${idA}`, sameDoc: false, isConnected: true }) }],
+        ['isConnected missing', { page: () => page, evaluate: async () => ({ href: `https://chatgpt.com/c/${idA}`, sameDoc: true }) }],
+        ['isConnected false', { page: () => page, evaluate: async () => ({ href: `https://chatgpt.com/c/${idA}`, sameDoc: true, isConnected: false }) }],
+        ['href null', { page: () => page, evaluate: async () => ({ href: null, sameDoc: true, isConnected: true }) }],
+    ]) {
+        const pin = await pinBoundTarget(locator, page, verifyConv);
+        assert.equal(pin.target, null, label);
+        assert.equal(pin.mismatch?.error, 'conversation_navigation_mismatch', label);
+        assert.equal(pin.mismatch?.submitted, false, label);
+        assert.equal(pin.mismatch?.submission_attempted, false, label);
+        assert.equal(pin.mismatch?.retry_automatically, false, label);
+    }
+});
+
+test('fillExactPrompt pins ElementHandle so post-verification navigation or reload cannot fill a foreign/wrong chat', async () => {
+    const idA = '11111111-1111-1111-1111-111111111111';
+    const idB = '22222222-2222-2222-2222-222222222222';
+    const secretPrompt = 'private-fixture-text';
+
+    for (const [label, newUrl, handleErrMsg] of [
+        ['cross-document navigation before fill', `https://chatgpt.com/c/${idB}`, 'Execution context was destroyed, most likely because of a navigation'],
+        ['same-URL reload/remount before fill', `https://chatgpt.com/c/${idA}`, 'Execution context was destroyed, most likely because of a navigation'],
+        ['detached element before fill', `https://chatgpt.com/c/${idA}`, 'Element is not attached to the DOM'],
+    ]) {
+        let currentUrl = `https://chatgpt.com/c/${idA}`;
+        let locatorFills = 0;
+        let handleFills = 0;
+        let foreignFills = 0;
+        let disposed = 0;
+        const page = { url: () => currentUrl };
+        const pinnedHandle = {
+            page: () => page,
+            evaluate: async () => ({ href: currentUrl, sameDoc: true, isConnected: true }),
+            fill: async () => {
+                handleFills++;
+                throw new Error(handleErrMsg);
+            },
+            dispose: async () => { disposed++; },
+        };
+        const locator = {
+            page: () => page,
+            elementHandle: async () => {
+                // Simulate navigation/remount right after pinning docA handle
+                queueMicrotask(() => { currentUrl = newUrl; });
+                return pinnedHandle;
+            },
+            fill: async () => {
+                // A re-resolving Locator would land on the foreign/reloaded document.
+                locatorFills++;
+                foreignFills++;
+            },
+        };
+
+        await assert.rejects(
+            () => fillExactPrompt(locator, secretPrompt, async () => '', {
+                page,
+                verifyTarget: p => verifyChatGptConversationTarget(p, idA),
+            }),
+            err => err?.name === 'TargetNavigationMismatchError'
+                && err?.mismatch?.error === 'conversation_navigation_mismatch'
+                && err?.mismatch?.submitted === false
+                && err?.mismatch?.submission_attempted === false
+                && err?.mismatch?.retry_automatically === false,
+            label,
+        );
+        assert.equal(locatorFills, 0, `${label}: must never call fill on re-resolving Locator`);
+        assert.equal(foreignFills, 0, `${label}: must never fill foreign/wrong chat`);
+        assert.equal(handleFills <= 1, true, label);
+        assert.equal(disposed, 1, `${label}: pinned handle must be disposed`);
+    }
+});
+
+test('submitTurnOnce clicks pinned ElementHandle and uses pinned press instead of page.keyboard.press', async () => {
+    const idA = '11111111-1111-1111-1111-111111111111';
+    const page = { url: () => `https://chatgpt.com/c/${idA}` };
+    const verifyConv = p => verifyChatGptConversationTarget(p, idA);
+
+    // 1. Button path: pinned handle is handed to clickControl.getTarget(); Locator.click is never called
+    {
+        let locatorClicks = 0;
+        let pinnedClicks = 0;
+        let disposed = 0;
+        const pinnedButton = {
+            page: () => page,
+            evaluate: async () => ({ href: `https://chatgpt.com/c/${idA}`, sameDoc: true, isConnected: true }),
+            click: async () => { pinnedClicks++; },
+            dispose: async () => { disposed++; },
+        };
+        const buttonLocator = {
+            page: () => page,
+            elementHandle: async () => pinnedButton,
+            click: async () => { locatorClicks++; },
+        };
+        const res = await submitTurnOnce({
+            page,
+            verifyTarget: verifyConv,
+            findSendButton: async () => buttonLocator,
+            clickControl: async (_p, _loc, { beforeActivate, getTarget }) => {
+                const abort = await beforeActivate();
+                if (abort) return { aborted: true, result: abort };
+                const target = getTarget();
+                assert.equal(target, pinnedButton);
+                await target.click();
+            },
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => ({ focus: async () => {} }),
+        });
+        assert.equal(res.ok, true);
+        assert.equal(res.submitted, true);
+        assert.equal(res.method, 'button');
+        assert.equal(pinnedClicks, 1);
+        assert.equal(locatorClicks, 0);
+        assert.equal(disposed, 1);
+    }
+
+    // 2. Keyboard path: uses pinned handle.press('Enter'), never page.keyboard.press
+    {
+        let pageEnters = 0;
+        let pinnedEnters = 0;
+        let disposed = 0;
+        const kbPage = { ...page, keyboard: { press: async () => { pageEnters++; } } };
+        const pinnedComposer = {
+            page: () => kbPage,
+            evaluate: async () => ({ href: `https://chatgpt.com/c/${idA}`, sameDoc: true, isConnected: true }),
+            press: async key => { if (key === 'Enter') pinnedEnters++; },
+            dispose: async () => { disposed++; },
+        };
+        const res = await submitTurnOnce({
+            page: kbPage,
+            verifyTarget: verifyConv,
+            findSendButton: async () => null,
+            clickControl: async () => {},
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => ({
+                page: () => kbPage,
+                focus: async () => {},
+                elementHandle: async () => pinnedComposer,
+            }),
+        });
+        assert.equal(res.ok, true);
+        assert.equal(res.submitted, true);
+        assert.equal(res.method, 'keyboard');
+        assert.equal(pinnedEnters, 1);
+        assert.equal(pageEnters, 0);
+        assert.equal(disposed, 1);
+    }
+
+    // 3. Keyboard path fails closed when pinned handle has no press() method (no unbound page.keyboard fallback)
+    {
+        let pageEnters = 0;
+        let attempts = 0;
+        const kbPage = { ...page, keyboard: { press: async () => { pageEnters++; } } };
+        const pinnedNoPress = {
+            page: () => kbPage,
+            evaluate: async () => ({ href: `https://chatgpt.com/c/${idA}`, sameDoc: true, isConnected: true }),
+            dispose: async () => {},
+        };
+        const res = await submitTurnOnce({
+            page: kbPage,
+            verifyTarget: verifyConv,
+            findSendButton: async () => null,
+            clickControl: async () => {},
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => ({
+                page: () => kbPage,
+                focus: async () => {},
+                elementHandle: async () => pinnedNoPress,
+            }),
+            onAttempt: () => { attempts++; },
+        });
+        assert.equal(res.ok, false);
+        assert.equal(res.error, 'conversation_navigation_mismatch');
+        assert.equal(res.submitted, false);
+        assert.equal(res.submission_attempted, false);
+        assert.equal(res.retry_automatically, false);
+        assert.equal(pageEnters, 0);
+        assert.equal(attempts, 0);
+    }
 });
