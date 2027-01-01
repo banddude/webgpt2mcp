@@ -254,7 +254,11 @@ export function isInstantModelPickerState(state) {
 }
 
 async function readModelPickerState(page, button) {
-    const buttonText = await button.innerText().catch(() => '');
+    const readErrors = [];
+    const buttonText = await button.innerText().catch((err) => {
+        readErrors.push({ source: 'button_text', message: String(err?.message || err).slice(0, 160) });
+        return '';
+    });
     const menu = await page.evaluate(() => {
         const radios = [...document.querySelectorAll('[role="menu"] [role="menuitemradio"]')]
             .filter(element => !element.closest('[aria-hidden="true"]'))
@@ -268,8 +272,11 @@ async function readModelPickerState(page, button) {
             radios,
             selectionLabel: label?.getAttribute('data-model-selection-label') || null,
         };
-    }).catch(() => ({ radios: [], selectionLabel: null }));
-    return { buttonText: String(buttonText || '').trim(), ...menu };
+    }).catch((err) => {
+        readErrors.push({ source: 'menu', message: String(err?.message || err).slice(0, 160) });
+        return { radios: [], selectionLabel: null };
+    });
+    return { buttonText: String(buttonText || '').trim(), ...menu, readErrors };
 }
 
 function buildModelSelectionDiagnostic({
@@ -285,12 +292,19 @@ function buildModelSelectionDiagnostic({
             disabled: radio?.disabled === true,
         }))
         : [];
+    const safeReadErrors = Array.isArray(state?.readErrors)
+        ? state.readErrors.slice(0, 5).map(entry => ({
+            source: String(entry?.source || 'unknown').slice(0, 40),
+            message: String(entry?.message || '').slice(0, 160),
+        }))
+        : [];
     return {
         confirmed: confirmed === true,
         button_found: Boolean(buttonFound),
         button_text: state?.buttonText ? String(state.buttonText).trim().slice(0, 120) : null,
         selection_label: state?.selectionLabel ? String(state.selectionLabel).trim().slice(0, 120) : null,
         radios: safeRadios,
+        read_errors: safeReadErrors,
         error_message: errorMessage ? String(errorMessage).slice(0, 240) : null,
     };
 }
