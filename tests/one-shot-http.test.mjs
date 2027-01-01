@@ -101,9 +101,21 @@ function fakePage({ throwAfterClick = false, detachFirstFocus = false } = {}) {
     const button = { first() { return this; }, nth() { return this; }, count: async () => 1, isVisible: async () => true,
         isEnabled: async () => true, click: async () => submit() };
     const users = { count: async () => state.clicks, last: () => ({ innerText: async () => state.prompt }) };
+    const modelButton = { first() { return this; }, count: async () => 1, isVisible: async () => true,
+        isEnabled: async () => true, innerText: async () => 'Instant', click: async () => {} };
+    const instantRadio = { first() { return this; }, count: async () => 1, isVisible: async () => true,
+        isEnabled: async () => true, getAttribute: async name => name === 'aria-checked' ? 'true' : null,
+        click: async () => {} };
     const page = { url: () => state.url, isClosed: () => false, waitForTimeout: async () => {},
-        keyboard: { press: async () => { state.enters++; } },
-        evaluate: async () => { state.reads++; throw new Error('No cloud read or completion observation allowed during new send'); },
+        keyboard: { press: async key => { if (!key || key === 'Enter') state.enters++; } },
+        getByRole: (role, { name } = {}) => role === 'button' && name?.test?.('Select ChatGPT model') ? modelButton
+            : role === 'menuitemradio' && name?.test?.('Instant') ? instantRadio : hidden,
+        evaluate: async fn => {
+            if (typeof fn === 'function' && fn.toString().includes('data-model-selection-label')) {
+                return { radios: [{ text: 'Instant', checked: true, disabled: false }], selectionLabel: null };
+            }
+            state.reads++; throw new Error('No cloud read or completion observation allowed during new send');
+        },
         locator: selector => selector === '#prompt-textarea' ? composer
             : selector === '[data-message-author-role="user"]' ? users
             : /send-button|composer-submit-button/.test(selector) ? button : hidden,
@@ -211,10 +223,11 @@ test('new dispatch confirms an exact cloud user turn after UI confirmation times
     } finally { await api.close(); }
 });
 
-test('exact-fill validation catches invisible whitespace changes; disconnected caller never submits', async () => {
+test('exact-fill validation allows whitespace squash (aiva #1151) and rejects text changes; disconnected caller never submits', async () => {
     const composer = { fill: async () => {} };
     assert.equal(await fillExactPrompt(composer, PROMPT, async () => PROMPT), true);
-    assert.equal(await fillExactPrompt(composer, PROMPT, async () => PROMPT.trim()), false);
+    assert.equal(await fillExactPrompt(composer, PROMPT, async () => PROMPT.trim()), true);
+    assert.equal(await fillExactPrompt(composer, PROMPT, async () => PROMPT.replace('Keep', 'Drop')), false);
     let actions = 0;
     const result = await submitTurnOnce({ page: {}, findSendButton: async () => ({}), cancelled: () => true,
         clickControl: async () => { actions++; } });
