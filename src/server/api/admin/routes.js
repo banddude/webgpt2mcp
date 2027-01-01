@@ -1074,8 +1074,9 @@ export function createAdminRouter(context) {
                     };
                     }
 
-                    if (conversationIdFromPageUrl(page.url())) {
-                        return { ok: false, error: 'new_chat_navigation_mismatch', submitted: false, actual_url: page.url() };
+                    const preSubmitUrl = page.url();
+                    if (conversationIdFromPageUrl(preSubmitUrl)) {
+                        return { ok: false, error: 'new_chat_navigation_mismatch', submitted: false, actual_url: preSubmitUrl };
                     }
 
                     try {
@@ -1108,7 +1109,9 @@ export function createAdminRouter(context) {
                             // Only the post-click page URL identifies a new chat. A
                             // response event from the restored page can belong to an
                             // older conversation that ChatGPT is still loading.
-                            capturedConversationId = conversationIdFromPageUrl(page.url()) || capturedConversationId;
+                            if (!capturedConversationId) {
+                                capturedConversationId = conversationIdFromPageUrl(page.url());
+                            }
                             const beforeReadDrift = urlDriftedFromCaptured();
                             if (beforeReadDrift) return beforeReadDrift;
                             const count = await userMessages.count().catch(() => userCountBefore);
@@ -1121,8 +1124,10 @@ export function createAdminRouter(context) {
                                 if (normalizeVisibleText(latestUserText) === normalizeVisibleText(prompt)) {
                                     if (!capturedConversationId) {
                                         await page.waitForTimeout(250);
-                                        capturedConversationId = conversationIdFromPageUrl(page.url());
+                                        capturedConversationId = capturedConversationId || conversationIdFromPageUrl(page.url());
                                     }
+                                    const afterWaitDrift = urlDriftedFromCaptured();
+                                    if (afterWaitDrift) return afterWaitDrift;
                                     if (!capturedConversationId) continue;
                                     return {
                                         ok: true,
@@ -1160,12 +1165,15 @@ export function createAdminRouter(context) {
                         // UI state can lag even when the exact turn was saved.
                         // Take bounded read-only snapshots of this new chat;
                         // a failure or mismatch stays uncertain and no send is retried.
+                        const beforeCloudDrift = urlDriftedFromCaptured();
+                        if (beforeCloudDrift) return beforeCloudDrift;
                         if (capturedConversationId
-                            && conversationIdFromPageUrl(page.url()) === capturedConversationId
                             && await confirmNewUserTurnWithRetry(page, capturedConversationId, prompt, {
                                 sleep: ms => page.waitForTimeout(ms),
                                 log: (reason, status) => logger.warn('Admin', `New chat snapshot check: reason=${reason}${status === null ? '' : ` status=${status}`}`),
                             })) {
+                            const afterCloudDrift = urlDriftedFromCaptured();
+                            if (afterCloudDrift) return afterCloudDrift;
                             return {
                                 ok: true, submitted: true,
                                 conversation_id: capturedConversationId,
