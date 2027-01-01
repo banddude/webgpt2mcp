@@ -101,11 +101,14 @@ function fakePage({ throwAfterClick = false, detachFirstFocus = false } = {}) {
     const button = { first() { return this; }, nth() { return this; }, count: async () => 1, isVisible: async () => true,
         isEnabled: async () => true, click: async () => submit() };
     const users = { count: async () => state.clicks, last: () => ({ innerText: async () => state.prompt }) };
-    const modelButton = { first() { return this; }, count: async () => 1, isVisible: async () => true,
-        isEnabled: async () => true, innerText: async () => 'Instant', click: async () => {} };
-    const instantRadio = { first() { return this; }, count: async () => 1, isVisible: async () => true,
-        isEnabled: async () => true, getAttribute: async name => name === 'aria-checked' ? 'true' : null,
-        click: async () => {} };
+    const modelButton = { first() { return this; }, elementHandle: async function () { return this; },
+        asElement() { return this; }, scrollIntoViewIfNeeded: async () => {}, evaluate: async () => {},
+        count: async () => 1, isVisible: async () => true, isEnabled: async () => true,
+        innerText: async () => 'Instant', click: async () => {} };
+    const instantRadio = { first() { return this; }, elementHandle: async function () { return this; },
+        asElement() { return this; }, scrollIntoViewIfNeeded: async () => {}, evaluate: async () => {},
+        count: async () => 1, isVisible: async () => true, isEnabled: async () => true,
+        getAttribute: async name => name === 'aria-checked' ? 'true' : null, click: async () => {} };
     const page = { url: () => state.url, isClosed: () => false, waitForTimeout: async () => {},
         keyboard: { press: async key => { if (!key || key === 'Enter') state.enters++; } },
         getByRole: (role, { name } = {}) => role === 'button' && name?.test?.('Select ChatGPT model') ? modelButton
