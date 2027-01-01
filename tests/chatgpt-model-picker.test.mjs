@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
     CHATGPT_MODEL_BUTTON_NAME_RE,
     isInstantModelPickerState,
+    selectChatGptModel,
 } from '../src/backend/adapter/chatgpt_text.js';
 
 // Live picker v2 state, 2026-12-16: thinking quota exhausted, so there is no
@@ -26,6 +27,67 @@ const lockedFallbackState = {
         { text: 'Pro', checked: false, disabled: true },
     ],
 };
+
+function makeFakePickerPage({ states = [], innerTextError = null } = {}) {
+    let readIndex = 0;
+    let escapePresses = 0;
+    const waits = [];
+    const buttonHandle = {
+        asElement: () => buttonHandle,
+        click: async () => {},
+        isVisible: async () => true,
+        boundingBox: async () => ({ x: 10, y: 10, width: 80, height: 24 }),
+        scrollIntoViewIfNeeded: async () => {},
+    };
+    const emptyLocator = {
+        count: async () => 0,
+        first: () => emptyLocator,
+        isVisible: async () => false,
+    };
+    const modelButton = {
+        first: () => modelButton,
+        isVisible: async () => true,
+        elementHandle: async () => buttonHandle,
+        click: async () => {},
+        innerText: async () => {
+            if (innerTextError) throw innerTextError;
+            const idx = Math.min(readIndex, states.length - 1);
+            return states[idx]?.buttonText ?? '';
+        },
+    };
+    const page = {
+        _humanizeCursorMode: false,
+        getByRole: (role) => (role === 'button' ? modelButton : emptyLocator),
+        locator: () => emptyLocator,
+        evaluate: async () => {
+            const idx = Math.min(readIndex, states.length - 1);
+            const state = states[idx] ?? { radios: [], selectionLabel: null };
+            readIndex += 1;
+            return {
+                radios: state.radios ?? [],
+                selectionLabel: state.selectionLabel ?? null,
+            };
+        },
+        waitForTimeout: async (ms) => {
+            waits.push(ms);
+        },
+        keyboard: {
+            press: async (key) => {
+                if (key === 'Escape') escapePresses += 1;
+            },
+        },
+        mouse: {
+            move: async () => {},
+            click: async () => {},
+        },
+    };
+    return {
+        page,
+        getReadCount: () => readIndex,
+        getEscapePresses: () => escapePresses,
+        getWaits: () => waits,
+    };
+}
 
 test('model button matches picker v2 and the older label', () => {
     assert.match('Select ChatGPT model', CHATGPT_MODEL_BUTTON_NAME_RE);
@@ -83,4 +145,85 @@ test('selectChatGptModel returns structured diagnostics and stays fail-closed', 
     assert.match(adapter, /maxReReadAttempts/);
     assert.match(routes, /modelSelection\?\.confirmed === true/);
     assert.match(routes, /model_diagnostic/);
+});
+
+test('selectChatGptModel fixture confirms Instant after bounded settle re-read', async () => {
+    const fixture = makeFakePickerPage({
+        states: [
+            {
+                buttonText: 'GPT-6.2',
+                selectionLabel: 'gpt-6-2',
+                radios: [{ text: 'Latest', checked: true, disabled: false }],
+            },
+            lockedFallbackState,
+        ],
+    });
+    const result = await selectChatGptModel(fixture.page, 'Instant', { source: 'fixture' });
+    assert.equal(result.confirmed, true);
+    assert.equal(result.button_found, true);
+    assert.equal(result.selection_label, 'gpt-instant-fallback');
+    assert.equal(result.error_message, null);
+    assert.equal(fixture.getReadCount(), 2);
+    assert.equal(fixture.getEscapePresses(), 1);
+});
+
+test('selectChatGptModel fixture bounds re-reads and stays fail-closed on unconfirmed thinking state', async () => {
+    const unconfirmedState = {
+        buttonText: 'Medium',
+        selectionLabel: 'gpt-6-2-thinking',
+        radios: [
+            { text: 'Latest', checked: true, disabled: false },
+            { text: 'Medium', checked: true, disabled: false },
+        ],
+    };
+    const fixture = makeFakePickerPage({ states: [unconfirmedState] });
+    const result = await selectChatGptModel(fixture.page, 'Instant', { source: 'fixture' });
+    assert.equal(result.confirmed, false);
+    assert.equal(result.button_found, true);
+    assert.equal(result.button_text, 'Medium');
+    assert.equal(result.selection_label, 'gpt-6-2-thinking');
+    assert.equal(result.radios.length, 2);
+    assert.equal(result.error_message, null);
+    // 1 initial read + 4 bounded re-reads
+    assert.equal(fixture.getReadCount(), 5);
+    assert.equal(fixture.getEscapePresses(), 1);
+});
+
+test('selectChatGptModel fixture catches thrown errors and bounds error_message', async () => {
+    const oversizedError = new Error('synthetic_picker_failure_' + 'x'.repeat(300));
+    const page = {
+        _humanizeCursorMode: false,
+        getByRole: () => ({
+            first: () => ({
+                isVisible: async () => { throw oversizedError; },
+            }),
+        }),
+        waitForTimeout: async () => {},
+        keyboard: { press: async () => {} },
+    };
+    // Test fast error path when button throws during safeClick resolution.
+    let escapes = 0;
+    const throwingPage = {
+        _humanizeCursorMode: false,
+        getByRole: () => ({
+            first: () => ({
+                isVisible: async () => true,
+                elementHandle: async () => { throw oversizedError; },
+            }),
+        }),
+        locator: () => ({ first: () => ({ isVisible: async () => false }) }),
+        waitForTimeout: async () => {},
+        keyboard: {
+            press: async (key) => {
+                if (key === 'Escape') escapes += 1;
+            },
+        },
+    };
+    void page;
+    const result = await selectChatGptModel(throwingPage, 'Instant', { source: 'fixture' });
+    assert.equal(result.confirmed, false);
+    assert.equal(result.button_found, true);
+    assert.equal(typeof result.error_message, 'string');
+    assert.equal(result.error_message.length, 240);
+    assert.equal(escapes, 1);
 });
