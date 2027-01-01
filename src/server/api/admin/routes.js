@@ -1043,6 +1043,7 @@ export function createAdminRouter(context) {
                                 button_text: modelSelection.button_text ?? null,
                                 selection_label: modelSelection.selection_label ?? null,
                                 radios: Array.isArray(modelSelection.radios) ? modelSelection.radios : [],
+                                read_errors: Array.isArray(modelSelection.read_errors) ? modelSelection.read_errors : [],
                                 error_message: modelSelection.error_message ?? null,
                             }
                             : null;

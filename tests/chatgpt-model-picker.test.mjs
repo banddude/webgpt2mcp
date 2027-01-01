@@ -254,3 +254,44 @@ test('selectChatGptModel fixture distinguishes swallowed DOM read errors from em
     assert.equal(errorResult.read_errors[1].source, 'menu');
     assert.match(errorResult.read_errors[1].message, /synthetic_menu_eval_error/);
 });
+
+test('routes.js forwards read_errors into model_diagnostic while staying fail-closed', () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const routes = fs.readFileSync(path.join(root, 'src/server/api/admin/routes.js'), 'utf8');
+    const start = routes.indexOf('const modelDiagnostic = modelSelection && typeof modelSelection === \'object\'');
+    assert.ok(start >= 0, 'modelDiagnostic block missing');
+    const block = routes.slice(start, start + 1200);
+    assert.match(block, /read_errors:\s*Array\.isArray\(modelSelection\.read_errors\)\s*\?\s*modelSelection\.read_errors\s*:\s*\[\]/);
+    assert.match(block, /error:\s*'instant_model_selection_unconfirmed'/);
+    assert.match(block, /submitted:\s*false/);
+    assert.match(block, /model_diagnostic:\s*modelDiagnostic/);
+
+    // Evaluate the exact forwarding projection with a synthetic read_errors payload.
+    const modelSelection = {
+        confirmed: false,
+        button_found: true,
+        button_text: null,
+        selection_label: null,
+        radios: [],
+        read_errors: [{ source: 'menu', message: 'synthetic_eval_failure' }],
+        error_message: null,
+    };
+    const modelDiagnostic = {
+        button_found: Boolean(modelSelection.button_found),
+        button_text: modelSelection.button_text ?? null,
+        selection_label: modelSelection.selection_label ?? null,
+        radios: Array.isArray(modelSelection.radios) ? modelSelection.radios : [],
+        read_errors: Array.isArray(modelSelection.read_errors) ? modelSelection.read_errors : [],
+        error_message: modelSelection.error_message ?? null,
+    };
+    const payload = {
+        ok: false,
+        error: 'instant_model_selection_unconfirmed',
+        submitted: false,
+        ...(modelDiagnostic ? { model_diagnostic: modelDiagnostic } : {}),
+    };
+    assert.equal(payload.submitted, false);
+    assert.deepEqual(payload.model_diagnostic.read_errors, [
+        { source: 'menu', message: 'synthetic_eval_failure' },
+    ]);
+});
