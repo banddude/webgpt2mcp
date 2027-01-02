@@ -93,12 +93,18 @@ function fakePage({ throwAfterClick = false, detachFirstFocus = false } = {}) {
     const state = { url: 'https://chatgpt.com/', prompt: '', clicks: 0, enters: 0, reads: 0, fills: [] };
     const hidden = { first() { return this; }, count: async () => 0, isVisible: async () => false };
     let focusAttempts = 0;
-    const composer = { first() { return this; }, isVisible: async () => true, focus: async () => {
+    const docProof = () => ({ href: state.url, sameDoc: true, isConnected: true });
+    const composer = { first() { return this; }, page: () => page, elementHandle: async function () { return this; },
+        dispose: async () => {}, isVisible: async () => true, focus: async () => {
         focusAttempts++; if (detachFirstFocus && focusAttempts === 1) throw new Error('textarea detached from the DOM');
     }, waitFor: async () => {},
-        fill: async value => { state.prompt = value; state.fills.push(value); }, evaluate: async () => state.prompt };
+        fill: async value => { state.prompt = value; state.fills.push(value); },
+        press: async key => { if (!key || key === 'Enter') state.enters++; },
+        evaluate: async fn => (typeof fn === 'function' && fn.toString().includes('ownerDocument')) ? docProof() : state.prompt };
     const submit = () => { state.clicks++; state.url = URL; if (throwAfterClick) throw new Error('Element is not visible after click'); };
-    const button = { first() { return this; }, nth() { return this; }, count: async () => 1, isVisible: async () => true,
+    const button = { first() { return this; }, nth() { return this; }, page: () => page,
+        elementHandle: async function () { return this; }, dispose: async () => {},
+        evaluate: async () => docProof(), count: async () => 1, isVisible: async () => true,
         isEnabled: async () => true, click: async () => submit() };
     const users = { count: async () => state.clicks, last: () => ({ innerText: async () => state.prompt }) };
     const modelButton = { first() { return this; }, elementHandle: async function () { return this; },
@@ -303,9 +309,18 @@ for (const { name, path, target } of [
 
 test('keyboard submission is only used when no click was attempted, and preserves modal denial', async () => {
     let presses = 0;
-    const options = { page: { keyboard: { press: async key => { assert.equal(key, 'Enter'); presses++; } } },
+    const page = { url: () => 'https://chatgpt.com/' };
+    const composer = {
+        page: () => page,
+        focus: async () => {},
+        elementHandle: async function () { return this; },
+        evaluate: async () => ({ href: page.url(), sameDoc: true, isConnected: true }),
+        press: async key => { assert.equal(key, 'Enter'); presses++; },
+        dispose: async () => {},
+    };
+    const options = { page,
         findSendButton: async () => null, clearModal: async () => ({ visible: true }),
-        waitForComposer: async () => ({ focus: async () => {} }) };
+        waitForComposer: async () => composer };
     assert.equal((await submitTurnOnce(options)).error, 'conversation_rate_limit_modal');
     assert.equal(presses, 0);
     options.clearModal = async () => ({ visible: false });
