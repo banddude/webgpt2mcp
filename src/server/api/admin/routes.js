@@ -83,10 +83,13 @@ import { getBackend } from '../../../backend/index.js';
 import { gotoWithCheck } from '../../../backend/utils/page.js';
 import { safeClick } from '../../../backend/engine/utils.js';
 import {
+    ERROR_DETAIL_CODES,
+    classifySubmitErrorCode,
     conversationIdFromCanonicalChatGptUrl,
     fillExactPrompt,
     isCanonicalChatGptNewChatUrl,
     prepareNewChatPrompt,
+    sanitizeDiagnosticUrl,
     submitTurnOnce,
     verifyChatGptConversationTarget,
     verifyChatGptNewChatTarget,
@@ -820,7 +823,7 @@ export function createAdminRouter(context) {
                             submission_attempted: false,
                             retry_automatically: false,
                             error: 'send_control_unavailable',
-                            actual_url: page?.url?.() ?? null,
+                            actual_url: sanitizeDiagnosticUrl(page?.url?.()),
                         },
                     };
                 }
@@ -923,7 +926,7 @@ export function createAdminRouter(context) {
                 const urlMismatch = () => {
                     const actualUrl = page.url();
                     if (normalizeChatUrl(actualUrl) !== targetUrl) {
-                        return { accepted: false, count, lastText, error: 'conversation_navigation_mismatch', actual_url: actualUrl };
+                        return { accepted: false, count, lastText, error: 'conversation_navigation_mismatch', actual_url: sanitizeDiagnosticUrl(actualUrl) };
                     }
                     return null;
                 };
@@ -969,7 +972,7 @@ export function createAdminRouter(context) {
                     return {
                         ok: false,
                         error: navigateExactChatError(nav),
-                        actual_url: nav.actualUrl || page.url(),
+                        actual_url: sanitizeDiagnosticUrl(nav.actualUrl || page.url()),
                         ...(nav.gateReason ? { gate_reason: nav.gateReason } : {}),
                         ...(nav.resolutionError ? { resolution_error: nav.resolutionError } : {}),
                         ...(nav.resolutionHttp ? { resolution_http: nav.resolutionHttp } : {}),
@@ -994,7 +997,7 @@ export function createAdminRouter(context) {
                         ok: false,
                         error: 'pretype_composer_verification_failed',
                         reason: preType.reason,
-                        actual_url: page.url(),
+                        actual_url: sanitizeDiagnosticUrl(page.url()),
                     };
                 }
 
@@ -1026,7 +1029,7 @@ export function createAdminRouter(context) {
                     verifyTarget: p => verifyChatGptConversationTarget(p, convId),
                 });
                 if (!submission.ok) {
-                    return { ...submission, actual_url: page.url() };
+                    return { ...submission, actual_url: sanitizeDiagnosticUrl(page.url()) };
                 }
                 logger.info('Admin', `Submitted exact turn for ${convId}; url after submit: ${page.url()}`);
 
@@ -1044,11 +1047,11 @@ export function createAdminRouter(context) {
                             ok: false,
                             submitted: true,
                             error: 'conversation_navigation_mismatch',
-                            actual_url: stray.url,
+                            actual_url: sanitizeDiagnosticUrl(stray.url),
                             ...(stray.conversationId && stray.conversationId !== convId ? { stray_conversation_id: stray.conversationId } : {}),
                         };
                     }
-                    return { ok: false, submitted: null, submission_attempted: true, retry_automatically: false, error: accepted.error || 'exact_user_turn_not_confirmed', last_user_text: accepted.lastText, actual_url: accepted.actual_url || page.url() };
+                    return { ok: false, submitted: null, submission_attempted: true, retry_automatically: false, error: accepted.error || 'exact_user_turn_not_confirmed', actual_url: sanitizeDiagnosticUrl(accepted.actual_url || page.url()) };
                 }
 
                 return {
@@ -1106,14 +1109,14 @@ export function createAdminRouter(context) {
 
                     const afterModelTarget = verifyChatGptNewChatTarget(page);
                     if (!afterModelTarget.ok) {
-                        return { ok: false, error: afterModelTarget.error, submitted: false, submission_attempted: false, retry_automatically: false, actual_url: afterModelTarget.actual_url };
+                        return { ok: false, error: afterModelTarget.error, submitted: false, submission_attempted: false, retry_automatically: false, actual_url: sanitizeDiagnosticUrl(afterModelTarget.actual_url) };
                     }
 
                     const userMessages = page.locator('[data-message-author-role="user"]');
                     const userCountBefore = await userMessages.count().catch(() => 0);
                     const afterCountTarget = verifyChatGptNewChatTarget(page);
                     if (!afterCountTarget.ok) {
-                        return { ok: false, error: afterCountTarget.error, submitted: false, submission_attempted: false, retry_automatically: false, actual_url: afterCountTarget.actual_url };
+                        return { ok: false, error: afterCountTarget.error, submitted: false, submission_attempted: false, retry_automatically: false, actual_url: sanitizeDiagnosticUrl(afterCountTarget.actual_url) };
                     }
 
                     const { composer, exact, aborted } = await prepareNewChatPrompt(
@@ -1136,7 +1139,7 @@ export function createAdminRouter(context) {
 
                     const preSubmitUrl = page.url();
                     if (!isCanonicalChatGptNewChatUrl(preSubmitUrl)) {
-                        return { ok: false, error: 'new_chat_navigation_mismatch', submitted: false, submission_attempted: false, retry_automatically: false, actual_url: preSubmitUrl };
+                        return { ok: false, error: 'new_chat_navigation_mismatch', submitted: false, submission_attempted: false, retry_automatically: false, actual_url: sanitizeDiagnosticUrl(preSubmitUrl) };
                     }
 
                     try {
@@ -1144,7 +1147,7 @@ export function createAdminRouter(context) {
                             verifyTarget: verifyChatGptNewChatTarget,
                         });
                         if (!submission.ok) {
-                            return { ...submission, actual_url: page.url() };
+                            return { ...submission, actual_url: sanitizeDiagnosticUrl(page.url()) };
                         }
                         const deadline = Date.now() + 10000;
                         let latestUserText = '';
@@ -1162,7 +1165,7 @@ export function createAdminRouter(context) {
                                     error: 'conversation_navigation_mismatch',
                                     conversation_id: capturedConversationId,
                                     conversation_url: `https://chatgpt.com/c/${capturedConversationId}`,
-                                    actual_url: currentUrl,
+                                    actual_url: sanitizeDiagnosticUrl(currentUrl),
                                 };
                             }
                             return null;
@@ -1254,8 +1257,7 @@ export function createAdminRouter(context) {
                             error: 'new_conversation_user_turn_not_confirmed',
                             conversation_id: capturedConversationId,
                             conversation_url: capturedConversationId ? `https://chatgpt.com/c/${capturedConversationId}` : null,
-                            last_user_text: latestUserText,
-                            actual_url: page.url(),
+                            actual_url: sanitizeDiagnosticUrl(page.url()),
                         };
                     } finally {
                         // No response-body or stream listener is attached here. The
@@ -1263,7 +1265,7 @@ export function createAdminRouter(context) {
                         // then leaves the assistant generation entirely alone.
                     }
                 } catch (error) {
-                    return { ok: false, submitted: sendAttempted ? null : false, submission_attempted: sendAttempted, retry_automatically: false, actual_url: page.url(), error: error?.message || 'new_conversation_submit_failed' };
+                    return { ok: false, submitted: sendAttempted ? null : false, submission_attempted: sendAttempted, retry_automatically: false, actual_url: sanitizeDiagnosticUrl(page.url()), error: 'new_conversation_submit_failed', detail: classifySubmitErrorCode(error, ERROR_DETAIL_CODES.SUBMIT_FAILED) };
                 }
             };
 
@@ -1298,7 +1300,7 @@ export function createAdminRouter(context) {
                             ...(nav.gateReason ? { gate_reason: nav.gateReason } : {}),
                             ...(nav.resolutionError ? { resolution_error: nav.resolutionError } : {}),
                             ...(nav.resolutionHttp ? { resolution_http: nav.resolutionHttp } : {}),
-                            actual_url: nav.actualUrl || page.url(),
+                            actual_url: sanitizeDiagnosticUrl(nav.actualUrl || page.url()),
                             conversation_url: conversationUrl,
                         });
                         return;
@@ -1385,7 +1387,7 @@ export function createAdminRouter(context) {
                         ...(nav.gateReason ? { gate_reason: nav.gateReason } : {}),
                         ...(nav.resolutionError ? { resolution_error: nav.resolutionError } : {}),
                         ...(nav.resolutionHttp ? { resolution_http: nav.resolutionHttp } : {}),
-                        actual_url: nav.actualUrl || page.url(),
+                        actual_url: sanitizeDiagnosticUrl(nav.actualUrl || page.url()),
                     });
                     return;
                 }
@@ -1536,7 +1538,7 @@ export function createAdminRouter(context) {
                             ...(nav.gateReason ? { gate_reason: nav.gateReason } : {}),
                             ...(nav.resolutionError ? { resolution_error: nav.resolutionError } : {}),
                             ...(nav.resolutionHttp ? { resolution_http: nav.resolutionHttp } : {}),
-                                    actual_url: nav.actualUrl || page.url(),
+                                    actual_url: sanitizeDiagnosticUrl(nav.actualUrl || page.url()),
                                     conversation_url: conversationUrl,
                                 });
                                 return;
@@ -1594,7 +1596,7 @@ export function createAdminRouter(context) {
                                     active_before: wasActive,
                                     ...sent,
                                     conversation_url: conversationUrl,
-                                    actual_url: page.url(),
+                                    actual_url: sanitizeDiagnosticUrl(page.url()),
                                 });
                                 return;
                             }

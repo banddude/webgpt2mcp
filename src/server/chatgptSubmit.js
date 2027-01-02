@@ -1,3 +1,47 @@
+export const ERROR_DETAIL_CODES = Object.freeze({
+    TARGET_DETACHED: 'target_detached',
+    NAVIGATION_INTERRUPTED: 'navigation_interrupted',
+    TARGET_CLOSED: 'target_closed',
+    TIMEOUT: 'timeout',
+    EVALUATION_FAILED: 'evaluation_failed',
+    SUBMIT_FAILED: 'submit_failed',
+});
+
+export function classifySubmitErrorCode(error, fallback = ERROR_DETAIL_CODES.EVALUATION_FAILED) {
+    const raw = [error?.code, error?.name, error?.message].filter(Boolean).join(' ').slice(0, 256) || String(error || '').slice(0, 256);
+    if (/target closed|browser has been closed|context closed|page closed/i.test(raw)) {
+        return ERROR_DETAIL_CODES.TARGET_CLOSED;
+    }
+    if (/execution context|navigat/i.test(raw)) {
+        return ERROR_DETAIL_CODES.NAVIGATION_INTERRUPTED;
+    }
+    if (/detach|not attached|stale/i.test(raw)) {
+        return ERROR_DETAIL_CODES.TARGET_DETACHED;
+    }
+    if (/timeout|timed out|exceeded/i.test(raw)) {
+        return ERROR_DETAIL_CODES.TIMEOUT;
+    }
+    return fallback;
+}
+
+export function sanitizeDiagnosticUrl(rawUrl) {
+    if (typeof rawUrl !== 'string' || !rawUrl) return null;
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return null;
+    if (trimmed === 'about:blank') return trimmed;
+    try {
+        const parsed = new URL(trimmed);
+        parsed.search = '';
+        parsed.hash = '';
+        parsed.username = '';
+        parsed.password = '';
+        return parsed.toString();
+    } catch {
+        const cut = trimmed.search(/[?#]/);
+        return cut === -1 ? trimmed : trimmed.slice(0, cut);
+    }
+}
+
 function normalizeTargetMismatch(result, page, defaultError = 'new_chat_navigation_mismatch') {
     if (result === true || result === undefined) return null;
     if (result === false) {
@@ -7,7 +51,7 @@ function normalizeTargetMismatch(result, page, defaultError = 'new_chat_navigati
             submission_attempted: false,
             retry_automatically: false,
             error: defaultError,
-            actual_url: page?.url?.() ?? null,
+            actual_url: sanitizeDiagnosticUrl(page?.url?.()),
         };
     }
     if (result && result.ok === false) {
@@ -17,7 +61,7 @@ function normalizeTargetMismatch(result, page, defaultError = 'new_chat_navigati
             submission_attempted: false,
             retry_automatically: false,
             error: result.error || defaultError,
-            actual_url: result.actual_url ?? page?.url?.() ?? null,
+            actual_url: sanitizeDiagnosticUrl(result.actual_url ?? page?.url?.()),
         };
     }
     return null;
@@ -297,8 +341,8 @@ async function verifyAndActivateBoundTarget(pin, page, verifyTarget, action, pay
                     submission_attempted: true,
                     retry_automatically: false,
                     error: 'send_outcome_unknown',
-                    actual_url: page?.url?.() ?? null,
-                    detail: error?.message || String(error),
+                    actual_url: sanitizeDiagnosticUrl(page?.url?.()),
+                    detail: classifySubmitErrorCode(error, ERROR_DETAIL_CODES.EVALUATION_FAILED),
                 },
             };
         }
@@ -318,7 +362,7 @@ async function verifyAndActivateBoundTarget(pin, page, verifyTarget, action, pay
                     submission_attempted: true,
                     retry_automatically: false,
                     error: 'send_outcome_unknown',
-                    actual_url: typeof res.href === 'string' ? res.href : (page?.url?.() ?? null),
+                    actual_url: sanitizeDiagnosticUrl(typeof res.href === 'string' ? res.href : page?.url?.()),
                     reason: res.reason,
                 },
             };
@@ -502,14 +546,14 @@ export function conversationIdFromCanonicalChatGptUrl(value) {
 export function verifyChatGptNewChatTarget(page) {
     const actualUrl = page?.url?.() ?? '';
     if (isCanonicalChatGptNewChatUrl(actualUrl)) return { ok: true };
-    return { ok: false, error: 'new_chat_navigation_mismatch', actual_url: actualUrl };
+    return { ok: false, error: 'new_chat_navigation_mismatch', actual_url: sanitizeDiagnosticUrl(actualUrl) };
 }
 
 export function verifyChatGptConversationTarget(page, expectedConversationId) {
     const actualUrl = page?.url?.() ?? '';
     const expected = typeof expectedConversationId === 'string' ? expectedConversationId.trim().toLowerCase() : '';
     if (expected && conversationIdFromCanonicalChatGptUrl(actualUrl) === expected) return { ok: true };
-    return { ok: false, error: 'conversation_navigation_mismatch', actual_url: actualUrl };
+    return { ok: false, error: 'conversation_navigation_mismatch', actual_url: sanitizeDiagnosticUrl(actualUrl) };
 }
 
 export async function submitTurnOnce({
@@ -631,6 +675,7 @@ export async function submitTurnOnce({
         // Surface uncertainty; never fall back to a second click or Enter.
         return { ok: false, submitted: attempted ? null : false, submission_attempted: attempted,
             error: attempted ? 'send_outcome_unknown' : 'send_control_unavailable',
-            detail: error?.message || String(error), retry_automatically: false };
+            detail: classifySubmitErrorCode(error, attempted ? ERROR_DETAIL_CODES.SUBMIT_FAILED : ERROR_DETAIL_CODES.EVALUATION_FAILED),
+            retry_automatically: false };
     }
 }

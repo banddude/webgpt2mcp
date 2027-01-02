@@ -245,7 +245,7 @@ test('submitTurnOnce rejects fake origin and pre-click URL drift during async wa
         });
         assert.equal(result.ok, false);
         assert.equal(result.error, 'new_chat_navigation_mismatch');
-        assert.equal(result.actual_url, 'https://chatgpt.com/?redirect=evil');
+        assert.equal(result.actual_url, 'https://chatgpt.com/');
         assert.equal(result.submitted, false);
         assert.equal(result.submission_attempted, false);
         assert.equal(result.retry_automatically, false);
@@ -499,7 +499,7 @@ test('routes.js wires canonical HTTPS guards and beforeActivate target verificat
     assert.match(routes, /const conversationIdFromPageUrl = conversationIdFromCanonicalChatGptUrl;/);
 
     // navigateNewChat and sendNewTurn pre-submit require exact canonical new-chat URL
-    assert.match(routes, /if \(!isCanonicalChatGptNewChatUrl\(preSubmitUrl\)\) \{\s*return \{ ok: false, error: 'new_chat_navigation_mismatch', submitted: false, submission_attempted: false, retry_automatically: false, actual_url: preSubmitUrl \};/);
+    assert.match(routes, /if \(!isCanonicalChatGptNewChatUrl\(preSubmitUrl\)\) \{\s*return \{ ok: false, error: 'new_chat_navigation_mismatch', submitted: false, submission_attempted: false, retry_automatically: false, actual_url: sanitizeDiagnosticUrl\(preSubmitUrl\) \};/);
 
     // clickVerifiedChatGptControl calls beforeActivate and clicks the pinned handle from getTarget
     assert.match(routes, /const abort = await beforeActivate\(\{ deferAttempt: typeof activateTarget === 'function' \}\);\s*if \(abort\) return \{ aborted: true, result: abort \};/);
