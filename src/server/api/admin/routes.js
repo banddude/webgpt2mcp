@@ -801,31 +801,45 @@ export function createAdminRouter(context) {
 
             const isConversationRateLimitModalVisible = async (page) => {
                 const modal = page?.locator?.('[data-testid="modal-conversation-history-rate-limit"]');
-                if (!modal || typeof modal.isVisible !== 'function') return false;
-                return !!(await modal.isVisible().catch(() => false));
+                if (!modal || typeof modal.isVisible !== 'function') {
+                    return { visible: false, unknown: true };
+                }
+                try {
+                    const visible = await modal.isVisible();
+                    if (typeof visible !== 'boolean') {
+                        return { visible: false, unknown: true };
+                    }
+                    return { visible, unknown: false };
+                } catch {
+                    return { visible: false, unknown: true };
+                }
             };
 
-            const clickVerifiedChatGptControl = async (page, locator, { beforeActivate, activateTarget, getTarget, onBeforeClick } = {}) => {
-                const failOverlay = () => ({
+            const clickVerifiedChatGptControl = async (page, locator, { beforeActivate, activateTarget, revalidateTarget, getTarget, onBeforeClick } = {}) => {
+                const failOverlay = (unknown = false) => ({
                     aborted: true,
                     forced: false,
-                    overlay: 'conversation_history_rate_limit',
+                    overlay: unknown ? 'visibility_unknown' : 'conversation_history_rate_limit',
                     result: {
                         ok: false,
                         submitted: false,
                         submission_attempted: false,
                         retry_automatically: false,
-                        error: 'conversation_rate_limit_modal',
+                        error: unknown ? 'send_control_unavailable' : 'conversation_rate_limit_modal',
                         actual_url: sanitizeDiagnosticUrl(page?.url?.()),
                     },
                 });
                 const overlay = await clearConversationRateLimitModal(page);
                 if (overlay?.visible) {
-                    return failOverlay();
+                    return failOverlay(false);
                 }
                 if (beforeActivate) {
                     const abort = await beforeActivate({ deferAttempt: typeof activateTarget === 'function' });
                     if (abort) return { aborted: true, result: abort };
+                }
+                const preProofOverlay = await isConversationRateLimitModalVisible(page);
+                if (preProofOverlay.visible || preProofOverlay.unknown) {
+                    return failOverlay(preProofOverlay.unknown);
                 }
                 if (typeof activateTarget === 'function') {
                     const activation = await activateTarget();
@@ -848,8 +862,10 @@ export function createAdminRouter(context) {
                         },
                     };
                 }
-                if (await isConversationRateLimitModalVisible(page)) {
-                    return failOverlay();
+                // Zero awaits between final exact target revalidation and normal native click.
+                if (typeof revalidateTarget === 'function') {
+                    const drift = revalidateTarget();
+                    if (drift) return { aborted: true, forced: false, result: drift };
                 }
                 if (typeof onBeforeClick === 'function') {
                     onBeforeClick();
@@ -858,16 +874,17 @@ export function createAdminRouter(context) {
                     await target.click({ timeout: 10000 });
                 } catch {
                     const overlayNow = await isConversationRateLimitModalVisible(page);
+                    const blockedByModal = overlayNow.visible && !overlayNow.unknown;
                     return {
                         aborted: true,
                         forced: false,
-                        overlay: overlayNow ? 'conversation_history_rate_limit' : null,
+                        overlay: blockedByModal ? 'conversation_history_rate_limit' : (overlayNow.unknown ? 'visibility_unknown' : null),
                         result: {
                             ok: false,
                             submitted: null,
                             submission_attempted: true,
                             retry_automatically: false,
-                            error: overlayNow ? 'conversation_rate_limit_modal' : 'send_outcome_unknown',
+                            error: blockedByModal ? 'conversation_rate_limit_modal' : 'send_outcome_unknown',
                             actual_url: sanitizeDiagnosticUrl(page?.url?.()),
                         },
                     };

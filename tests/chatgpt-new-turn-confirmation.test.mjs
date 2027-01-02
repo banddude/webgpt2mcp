@@ -244,7 +244,7 @@ test('submitTurnOnce rejects fake origin and pre-click URL drift during async wa
             onAttempt: () => { attempts++; },
         });
         assert.equal(result.ok, false);
-        assert.equal(result.error, 'new_chat_navigation_mismatch');
+        assert.equal(result.error, 'send_control_unavailable');
         assert.equal(result.actual_url, 'https://chatgpt.com/');
         assert.equal(result.submitted, false);
         assert.equal(result.submission_attempted, false);
@@ -482,7 +482,7 @@ test('submitTurnOnce rejects document-bound control/composer drift before click 
             onAttempt: () => { attempts++; },
         });
         assert.equal(res.ok, false);
-        assert.equal(res.error, 'new_chat_navigation_mismatch');
+        assert.equal(res.error, 'send_control_unavailable');
         assert.equal(res.submitted, false);
         assert.equal(res.submission_attempted, false);
         assert.equal(res.retry_automatically, false);
@@ -674,12 +674,14 @@ test('submitTurnOnce clicks pinned ElementHandle and uses pinned press instead o
                 elementHandle: async () => pinnedComposer,
             }),
         });
-        assert.equal(res.ok, true);
-        assert.equal(res.submitted, true);
-        assert.equal(res.method, 'keyboard');
-        assert.equal(pinnedEnters, 1);
+        assert.equal(res.ok, false);
+        assert.equal(res.submitted, false);
+        assert.equal(res.submission_attempted, false);
+        assert.equal(res.retry_automatically, false);
+        assert.equal(res.error, 'send_control_unavailable');
+        assert.equal(pinnedEnters, 0);
         assert.equal(pageEnters, 0);
-        assert.equal(disposed, 1);
+        assert.equal(disposed, 0);
     }
 
     // 3. Keyboard path fails closed when pinned handle has no press() method (no unbound page.keyboard fallback)
@@ -706,7 +708,7 @@ test('submitTurnOnce clicks pinned ElementHandle and uses pinned press instead o
             onAttempt: () => { attempts++; },
         });
         assert.equal(res.ok, false);
-        assert.equal(res.error, 'conversation_navigation_mismatch');
+        assert.equal(res.error, 'send_control_unavailable');
         assert.equal(res.submitted, false);
         assert.equal(res.submission_attempted, false);
         assert.equal(res.retry_automatically, false);
@@ -848,15 +850,14 @@ test('same-document SPA route drift at action boundary fails closed on fill, cli
             onAttempt: () => { attempts++; },
         });
         assert.equal(res.ok, false);
-        assert.equal(res.error, 'conversation_navigation_mismatch');
-        assert.equal(res.actual_url, urlB);
+        assert.equal(res.error, 'send_control_unavailable');
         assert.equal(res.submitted, false);
         assert.equal(res.submission_attempted, false);
         assert.equal(res.retry_automatically, false);
         assert.equal(attempts, 0);
         const s = fx.stats();
         assert.equal(s.events.some(e => e.includes('keydown:Enter')), false, 'drifted conversation must never receive Enter');
-        assert.equal(s.disposed, 1);
+        assert.equal(s.disposed, 0);
     }
 
     // 4. Positive atomic path: route unchanged => executes in-document without separate async click/fill/press
@@ -902,12 +903,14 @@ test('same-document SPA route drift at action boundary fails closed on fill, cli
             clearModal: async () => ({ visible: false }),
             waitForComposer: async () => ({ ...kbFx.locator, focus: async () => {} }),
         });
-        assert.equal(kbRes.ok, true);
-        assert.equal(kbRes.submitted, true);
-        assert.equal(kbRes.method, 'keyboard');
+        assert.equal(kbRes.ok, false);
+        assert.equal(kbRes.submitted, false);
+        assert.equal(kbRes.submission_attempted, false);
+        assert.equal(kbRes.retry_automatically, false);
+        assert.equal(kbRes.error, 'send_control_unavailable');
         assert.equal(kbFx.stats().events.includes('event:keydown:Enter'), false);
-        assert.equal(kbFx.stats().events.includes('native:press:Enter'), true);
-        assert.equal(kbFx.stats().disposed, 1);
+        assert.equal(kbFx.stats().events.includes('native:press:Enter'), false);
+        assert.equal(kbFx.stats().disposed, 0);
     }
 });
 
@@ -1116,8 +1119,7 @@ test('in-document press/fill recheck ownerDocument/URL/connection after focus an
         assert.equal(res.submitted, false);
         assert.equal(res.submission_attempted, false);
         assert.equal(res.retry_automatically, false);
-        assert.equal(res.error, 'conversation_navigation_mismatch');
-        assert.equal(res.actual_url, urlB);
+        assert.equal(res.error, 'send_control_unavailable');
         assert.equal(attempted, 0);
     }
 
@@ -1165,10 +1167,13 @@ test('in-document press/fill recheck ownerDocument/URL/connection after focus an
             onAttempt: () => { attempted++; },
         });
         assert.deepEqual(events, []);
-        assert.equal(nativePresses, 1);
-        assert.equal(res.ok, true);
-        assert.equal(res.submitted, true);
-        assert.equal(attempted, 1);
+        assert.equal(nativePresses, 0);
+        assert.equal(res.ok, false);
+        assert.equal(res.submitted, false);
+        assert.equal(res.submission_attempted, false);
+        assert.equal(res.retry_automatically, false);
+        assert.equal(res.error, 'send_control_unavailable');
+        assert.equal(attempted, 0);
     }
 
     // 3. fill (contenteditable): focus() synchronously navigates -> no execCommand/textContent/input
@@ -1343,11 +1348,11 @@ test('rejected evaluate after dispatch reports unknown attempted delivery, never
             onAttempt: () => { sendAttempted = true; attemptCount++; },
         });
         assert.equal(res.ok, false);
-        assert.equal(res.submitted, null);
-        assert.equal(res.submission_attempted, true);
+        assert.equal(res.submitted, false);
+        assert.equal(res.submission_attempted, false);
         assert.equal(res.retry_automatically, false);
-        assert.equal(res.error, 'send_outcome_unknown');
-        assert.equal(sendAttempted, true);
-        assert.equal(attemptCount, 1);
+        assert.equal(res.error, 'send_control_unavailable');
+        assert.equal(sendAttempted, false);
+        assert.equal(attemptCount, 0);
     }
 });

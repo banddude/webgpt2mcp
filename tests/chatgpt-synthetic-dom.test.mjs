@@ -313,11 +313,13 @@ test('inert DOM fixture verifies proof-only bound check and ordinary native clic
             waitForComposer: async () => composerHandle,
             onAttempt: () => { attempted++; },
         });
-        assert.equal(result.ok, true);
-        assert.equal(result.submitted, true);
-        assert.equal(result.method, 'keyboard');
-        assert.equal(attempted, 1);
-        assert.deepEqual(nativePresses, ['Enter']);
+        assert.equal(result.ok, false);
+        assert.equal(result.submitted, false);
+        assert.equal(result.submission_attempted, false);
+        assert.equal(result.retry_automatically, false);
+        assert.equal(result.error, 'send_control_unavailable');
+        assert.equal(attempted, 0);
+        assert.deepEqual(nativePresses, []);
         assert.equal(fix.events.some(e => e.kind === 'event' && e.type === 'keydown'), false);
         assert.equal(fix.events.some(e => e.kind === 'event' && e.type === 'keyup'), false);
     }
@@ -560,5 +562,113 @@ test('HOLD 8298873345: race overlay appearing immediately before activation fail
         assert.equal(nativeClicks, 0, scenario.name);
         assert.equal(attempted, 0, scenario.name);
         assert.equal(fix.events.some(e => e.kind === 'event' && e.type === 'click'), false, scenario.name);
+    }
+});
+
+
+test('HOLD 8299053314: late route drift after proof and unknown overlay visibility fail closed with zero clicks', async () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const routesSrc = fs.readFileSync(path.join(repoRoot, 'src/server/api/admin/routes.js'), 'utf8');
+    const startIdx = routesSrc.indexOf('const clearConversationRateLimitModal = async (page) => {');
+    const endIdx = routesSrc.indexOf('const submitVerifiedChatGptTurn =', startIdx);
+    assert.ok(startIdx > 0 && endIdx > startIdx, 'helper block not found in routes.js');
+    const helperBlock = routesSrc.slice(startIdx, endIdx);
+    const factory = new Function(
+        'sanitizeDiagnosticUrl',
+        `${helperBlock}\nreturn { isConversationRateLimitModalVisible, clickVerifiedChatGptControl };`,
+    );
+    const { clickVerifiedChatGptControl } = factory(() => 'sanitized-fixture-url');
+
+    // Case A: URL drifts as activateTarget() resolves; synchronous revalidateTarget() aborts before native click
+    {
+        let currentUrl = FIXTURE_URL;
+        let nativeClicks = 0;
+        let beforeClicks = 0;
+        const modal = { isVisible: async () => false };
+        const page = { url: () => currentUrl, locator: () => modal };
+        const target = { click: async () => { nativeClicks += 1; } };
+        const res = await clickVerifiedChatGptControl(page, target, {
+            activateTarget: async () => {
+                currentUrl = 'https://fixture.local/other-route';
+                return { ok: true };
+            },
+            revalidateTarget: () => (
+                page.url() === FIXTURE_URL
+                    ? null
+                    : { ok: false, submitted: false, submission_attempted: false, retry_automatically: false, error: 'fixture_navigation_mismatch' }
+            ),
+            onBeforeClick: () => { beforeClicks += 1; },
+        });
+        assert.equal(res.aborted, true);
+        assert.equal(res.result.ok, false);
+        assert.equal(res.result.submitted, false);
+        assert.equal(res.result.submission_attempted, false);
+        assert.equal(res.result.retry_automatically, false);
+        assert.equal(res.result.error, 'fixture_navigation_mismatch');
+        assert.equal(nativeClicks, 0);
+        assert.equal(beforeClicks, 0);
+    }
+
+    // Case B: modal.isVisible() throws on catch probe after native click error; fails closed with unknown outcome and no retry
+    {
+        let isVisibleCalls = 0;
+        let nativeClicks = 0;
+        let beforeClicks = 0;
+        const modal = {
+            isVisible: async () => {
+                isVisibleCalls += 1;
+                if (isVisibleCalls >= 3) throw new Error('visibility probe detached');
+                return false;
+            },
+        };
+        const page = { url: () => FIXTURE_URL, locator: () => modal };
+        const target = {
+            click: async () => {
+                nativeClicks += 1;
+                throw new Error('pointer intercepted');
+            },
+        };
+        const res = await clickVerifiedChatGptControl(page, target, {
+            activateTarget: async () => ({ ok: true }),
+            revalidateTarget: () => null,
+            onBeforeClick: () => { beforeClicks += 1; },
+        });
+        assert.equal(res.aborted, true);
+        assert.equal(res.result.ok, false);
+        assert.equal(res.result.submitted, null);
+        assert.equal(res.result.submission_attempted, true);
+        assert.equal(res.result.retry_automatically, false);
+        assert.equal(res.result.error, 'send_outcome_unknown');
+        assert.equal(nativeClicks, 1);
+        assert.equal(beforeClicks, 1);
+    }
+
+    // Case C: modal.isVisible() throws before proof; fails closed with zero clicks and no retry
+    {
+        let isVisibleCalls = 0;
+        let nativeClicks = 0;
+        let beforeClicks = 0;
+        const modal = {
+            isVisible: async () => {
+                isVisibleCalls += 1;
+                if (isVisibleCalls >= 2) throw new Error('visibility probe failed');
+                return false;
+            },
+        };
+        const page = { url: () => FIXTURE_URL, locator: () => modal };
+        const target = { click: async () => { nativeClicks += 1; } };
+        const res = await clickVerifiedChatGptControl(page, target, {
+            activateTarget: async () => ({ ok: true }),
+            revalidateTarget: () => null,
+            onBeforeClick: () => { beforeClicks += 1; },
+        });
+        assert.equal(res.aborted, true);
+        assert.equal(res.result.ok, false);
+        assert.equal(res.result.submitted, false);
+        assert.equal(res.result.submission_attempted, false);
+        assert.equal(res.result.retry_automatically, false);
+        assert.equal(res.result.error, 'send_control_unavailable');
+        assert.equal(nativeClicks, 0);
+        assert.equal(beforeClicks, 0);
     }
 });

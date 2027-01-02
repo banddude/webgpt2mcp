@@ -668,6 +668,7 @@ export async function submitTurnOnce({
                         }
                         return { aborted: false, acted: activation.acted, proof: !!activation.proof };
                     } : null,
+                    revalidateTarget: () => beforeSubmit(),
                     onBeforeClick: () => {
                         attempted = true;
                         onAttempt();
@@ -684,62 +685,27 @@ export async function submitTurnOnce({
                 if (pinnedButton) await pinnedButton.dispose();
             }
         }
+        // Bound sends must use an actionability-respecting native Send click, never a
+        // keyboard Enter fallback that bypasses modal/hit-target checks (HOLD 8299053314).
+        if (typeof verifyTarget === 'function') {
+            return {
+                ok: false,
+                submitted: false,
+                submission_attempted: false,
+                retry_automatically: false,
+                error: 'send_control_unavailable',
+                actual_url: sanitizeDiagnosticUrl(page?.url?.()),
+            };
+        }
         const overlay = await clearModal(page);
         if (overlay.visible) return { ok: false, submitted: false, error: 'conversation_rate_limit_modal' };
         const composer = await waitForComposer(page);
         await composer.focus();
         if (cancelled()) return { ok: false, submitted: false, error: 'caller_disconnected' };
-        const pinnedComposer = await pinBoundTarget(composer, page, verifyTarget, { timeout: 5000 });
-        if (pinnedComposer.mismatch) return pinnedComposer.mismatch;
-        try {
-            if (typeof verifyTarget === 'function') {
-                if (typeof pinnedComposer.target?.press !== 'function') {
-                    const defaultError = resolveDefaultMismatchError(verifyTarget);
-                    return normalizeTargetMismatch(
-                        { ok: false, actual_url: page?.url?.() ?? null },
-                        page,
-                        defaultError,
-                    );
-                }
-                const activation = await verifyAndActivateBoundTarget(
-                    pinnedComposer, page, verifyTarget, 'press', { key: 'Enter' },
-                );
-                if (activation.mismatch) {
-                    if (activation.unknown || activation.acted) {
-                        attempted = true;
-                        onAttempt();
-                    }
-                    return activation.mismatch;
-                }
-                if (!activation.acted) {
-                    const postProofOverlay = await clearModal(page);
-                    if (postProofOverlay?.visible) {
-                        return {
-                            ok: false,
-                            submitted: false,
-                            submission_attempted: false,
-                            retry_automatically: false,
-                            error: 'conversation_rate_limit_modal',
-                        };
-                    }
-                    const postProofDrift = beforeSubmit();
-                    if (postProofDrift) return postProofDrift;
-                    attempted = true;
-                    onAttempt();
-                    await pinnedComposer.target.press('Enter');
-                } else {
-                    attempted = true;
-                    onAttempt();
-                }
-            } else {
-                attempted = true;
-                onAttempt();
-                await page.keyboard.press('Enter');
-            }
-            return { ok: true, submitted: true, method: 'keyboard' };
-        } finally {
-            await pinnedComposer.dispose();
-        }
+        attempted = true;
+        onAttempt();
+        await page.keyboard.press('Enter');
+        return { ok: true, submitted: true, method: 'keyboard' };
     } catch (error) {
         // Even a visibility error can arrive after a click reached the website.
         // Surface uncertainty; never fall back to a second click or Enter.
