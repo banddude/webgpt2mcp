@@ -502,7 +502,7 @@ test('routes.js wires canonical HTTPS guards and beforeActivate target verificat
     assert.match(routes, /if \(!isCanonicalChatGptNewChatUrl\(preSubmitUrl\)\) \{\s*return \{ ok: false, error: 'new_chat_navigation_mismatch', submitted: false, submission_attempted: false, retry_automatically: false, actual_url: preSubmitUrl \};/);
 
     // clickVerifiedChatGptControl calls beforeActivate and clicks the pinned handle from getTarget
-    assert.match(routes, /const abort = await beforeActivate\(\);\s*if \(abort\) return \{ aborted: true, result: abort \};/);
+    assert.match(routes, /const abort = await beforeActivate\(\{ deferAttempt: typeof activateTarget === 'function' \}\);\s*if \(abort\) return \{ aborted: true, result: abort \};/);
     assert.match(routes, /const target = typeof getTarget === 'function' \? getTarget\(\) : locator;/);
     assert.match(routes, /await target\.click\(\{ force: true, timeout: 5000 \}\);/);
     assert.match(routes, /await target\.click\(\{ timeout: 10000 \}\);/);
@@ -903,4 +903,147 @@ test('same-document SPA route drift at action boundary fails closed on fill, cli
         assert.equal(kbFx.stats().events.includes('event:keyup:Enter'), true);
         assert.equal(kbFx.stats().disposed, 1);
     }
+});
+
+test('submitTurnOnce button path with cancelled: () => sendAttempted does not self-cancel and keeps sendAttempted false on drift abort', async () => {
+    const idA = '11111111-1111-1111-1111-111111111111';
+    const idB = '22222222-2222-2222-2222-222222222222';
+    const urlA = `https://chatgpt.com/c/${idA}`;
+    const urlB = `https://chatgpt.com/c/${idB}`;
+    const verifyConvA = p => verifyChatGptConversationTarget(p, idA);
+
+    const makeRouteFixture = ({ driftOnEvalCall = null } = {}) => {
+        const doc = { location: { href: urlA } };
+        let evalCount = 0;
+        let domClicks = 0;
+        let disposed = 0;
+        const el = {
+            ownerDocument: doc,
+            isConnected: true,
+            tagName: 'BUTTON',
+            click() { domClicks++; },
+        };
+        const page = { url: () => doc.location.href };
+        const handle = {
+            page: () => page,
+            click: async () => { throw new Error('must not call separate async click after atomic evaluate'); },
+            dispose: async () => { disposed++; },
+            evaluate: async (fn, args) => {
+                evalCount++;
+                if (driftOnEvalCall !== null && evalCount === driftOnEvalCall) {
+                    doc.location.href = urlB;
+                }
+                const prevDoc = globalThis.document;
+                globalThis.document = doc;
+                try {
+                    return fn(el, args);
+                } finally {
+                    if (prevDoc === undefined) delete globalThis.document;
+                    else globalThis.document = prevDoc;
+                }
+            },
+        };
+        const locator = { page: () => page, elementHandle: async () => handle };
+        return { page, locator, stats: () => ({ domClicks, disposed }) };
+    };
+
+    const routesClickControl = async (p, loc, { beforeActivate, activateTarget, getTarget }) => {
+        if (beforeActivate) {
+            const abort = await beforeActivate({ deferAttempt: typeof activateTarget === 'function' });
+            if (abort) return { aborted: true, result: abort };
+        }
+        if (typeof activateTarget === 'function') {
+            const activation = await activateTarget();
+            if (activation?.aborted) return { aborted: true, result: activation.result };
+            if (activation?.acted) return { forced: false, overlay: null };
+        }
+        const target = typeof getTarget === 'function' ? getTarget() : loc;
+        await target.click({ timeout: 10000 });
+        return { forced: false, overlay: null };
+    };
+
+    // 1. Atomic success path: cancelled reads sendAttempted (matching routes.js:839)
+    {
+        let sendAttempted = false;
+        let attemptCount = 0;
+        const fx = makeRouteFixture();
+        const res = await submitTurnOnce({
+            page: fx.page,
+            verifyTarget: verifyConvA,
+            findSendButton: async () => fx.locator,
+            clickControl: routesClickControl,
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => { throw new Error('unused'); },
+            cancelled: () => sendAttempted,
+            onAttempt: () => { sendAttempted = true; attemptCount++; },
+        });
+        assert.equal(res.ok, true);
+        assert.equal(res.submitted, true);
+        assert.equal(res.method, 'button');
+        assert.equal(sendAttempted, true);
+        assert.equal(attemptCount, 1);
+        assert.equal(fx.stats().domClicks, 1);
+        assert.equal(fx.stats().disposed, 1);
+    }
+
+    // 2. Drift abort path: sendAttempted remains false and zero clicks occur
+    {
+        let sendAttempted = false;
+        let attemptCount = 0;
+        const fx = makeRouteFixture({ driftOnEvalCall: 2 });
+        const res = await submitTurnOnce({
+            page: fx.page,
+            verifyTarget: verifyConvA,
+            findSendButton: async () => fx.locator,
+            clickControl: routesClickControl,
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => { throw new Error('unused'); },
+            cancelled: () => sendAttempted,
+            onAttempt: () => { sendAttempted = true; attemptCount++; },
+        });
+        assert.equal(res.ok, false);
+        assert.equal(res.error, 'conversation_navigation_mismatch');
+        assert.equal(res.actual_url, urlB);
+        assert.equal(res.submitted, false);
+        assert.equal(res.submission_attempted, false);
+        assert.equal(res.retry_automatically, false);
+        assert.equal(sendAttempted, false);
+        assert.equal(attemptCount, 0);
+        assert.equal(fx.stats().domClicks, 0);
+        assert.equal(fx.stats().disposed, 1);
+    }
+
+    // 3. Proof-only mock handle (mirrors tests/one-shot-http.test.mjs): no self-cancel
+    {
+        let sendAttempted = false;
+        let attemptCount = 0;
+        let mockClicks = 0;
+        const page = { url: () => urlA };
+        const mockButton = {
+            page: () => page,
+            elementHandle: async function () { return this; },
+            evaluate: async () => ({ href: urlA, sameDoc: true, isConnected: true }),
+            click: async () => { mockClicks++; },
+            dispose: async () => {},
+        };
+        const res = await submitTurnOnce({
+            page,
+            verifyTarget: verifyConvA,
+            findSendButton: async () => mockButton,
+            clickControl: routesClickControl,
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => { throw new Error('unused'); },
+            cancelled: () => sendAttempted,
+            onAttempt: () => { sendAttempted = true; attemptCount++; },
+        });
+        assert.equal(res.ok, true);
+        assert.equal(res.submitted, true);
+        assert.equal(mockClicks, 1);
+        assert.equal(sendAttempted, true);
+        assert.equal(attemptCount, 1);
+    }
+
+    // 4. Verify routes.js passes deferAttempt when activateTarget is present
+    const routesSrc = fs.readFileSync(new URL('../src/server/api/admin/routes.js', import.meta.url), 'utf8');
+    assert.match(routesSrc, /beforeActivate\(\{\s*deferAttempt:\s*typeof activateTarget === 'function'\s*\}\)/);
 });

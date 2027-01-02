@@ -798,7 +798,7 @@ export function createAdminRouter(context) {
             const clickVerifiedChatGptControl = async (page, locator, { beforeActivate, activateTarget, getTarget } = {}) => {
                 const overlay = await clearConversationRateLimitModal(page);
                 if (beforeActivate) {
-                    const abort = await beforeActivate();
+                    const abort = await beforeActivate({ deferAttempt: typeof activateTarget === 'function' });
                     if (abort) return { aborted: true, result: abort };
                 }
                 if (typeof activateTarget === 'function') {

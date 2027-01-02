@@ -143,6 +143,13 @@ export async function pinBoundTarget(locator, page, verifyTarget, { timeout = 50
  * synchronous tick. Closes the same-document SPA route drift window where
  * pushState/replaceState/popstate changes location.href while keeping the
  * exact same composer/button node connected.
+ *
+ * Trade-off note: DOM el.click() / dispatchEvent(KeyboardEvent|Event) emit
+ * synthetic events (isTrusted: false), whereas Playwright/CDP ElementHandle
+ * click/fill/press emit trusted events (isTrusted: true) over a separate async
+ * IPC boundary. To keep the route check and activation atomic with zero async
+ * gap, this helper runs in-document and fails closed on any drift or error
+ * without falling back to an unguarded async fill/click/press.
  */
 async function evaluateAtomicBoundAction(target, expectedHref, action, payload = null) {
     return target.evaluate((el, args) => {
@@ -476,13 +483,18 @@ export async function submitTurnOnce({
             let pinnedButton = null;
             try {
                 const click = await clickControl(page, button, {
-                    beforeActivate: async () => {
+                    beforeActivate: async ({ deferAttempt = false } = {}) => {
                         if (cancelled()) return { ok: false, submitted: false, error: 'caller_disconnected' };
                         const pin = await pinBoundTarget(button, page, verifyTarget, { timeout: 5000 });
                         if (pin.mismatch) return pin.mismatch;
                         pinnedButton = pin;
-                        attempted = true;
-                        onAttempt();
+                        // Defer marking attempted/onAttempt when the caller will invoke
+                        // activateTarget(), so routes.js cancelled() (which reads
+                        // sendAttempted) does not self-cancel before dispatch.
+                        if (!deferAttempt) {
+                            attempted = true;
+                            onAttempt();
+                        }
                         return null;
                     },
                     activateTarget: typeof verifyTarget === 'function' ? async () => {
@@ -497,10 +509,8 @@ export async function submitTurnOnce({
                             attempted = false;
                             return { aborted: true, result: activation.mismatch };
                         }
-                        if (activation.acted) {
-                            attempted = true;
-                            onAttempt();
-                        }
+                        attempted = true;
+                        onAttempt();
                         return { aborted: false, acted: activation.acted };
                     } : null,
                     getTarget: () => pinnedButton?.target || null,
