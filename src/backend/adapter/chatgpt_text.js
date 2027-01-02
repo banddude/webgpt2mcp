@@ -253,8 +253,74 @@ export function isInstantModelPickerState(state) {
     return String(state?.buttonText || '').trim().toLowerCase() === 'instant';
 }
 
+const MODEL_READ_ERROR_SOURCES = new Set(['button_text', 'menu', 'unknown']);
+const MODEL_READ_ERROR_CODES = new Set(['read_failed']);
+const MODEL_SELECTION_ERROR_CODES = new Set([
+    'picker_button_missing',
+    'selection_unconfirmed',
+    'selector_exception',
+]);
+const MODEL_SELECTION_LABEL_KINDS = new Set([
+    'instant_fallback',
+    'instant',
+    'thinking',
+    'auto',
+    'other',
+    'none',
+]);
+
+function classifySelectionLabelKind(raw) {
+    if (typeof raw !== 'string') return 'none';
+    const trimmed = raw.trim();
+    if (!trimmed) return 'none';
+    if (/instant[-_\s]*fallback/i.test(trimmed)) return 'instant_fallback';
+    if (/\binstant\b/i.test(trimmed)) return 'instant';
+    if (/\bthinking\b/i.test(trimmed)) return 'thinking';
+    if (/\bauto\b/i.test(trimmed)) return 'auto';
+    return 'other';
+}
+
+function classifyModelSelectionErrorCode(raw) {
+    if (raw === null || raw === undefined || raw === '') return null;
+    if (typeof raw === 'string' && MODEL_SELECTION_ERROR_CODES.has(raw)) return raw;
+    return 'selector_exception';
+}
+
+export function sanitizeModelSelectionDiagnostic(diag) {
+    if (!diag || typeof diag !== 'object') return null;
+    const safeReadErrors = Array.isArray(diag.read_errors)
+        ? diag.read_errors.slice(0, 5).map(entry => ({
+            source: MODEL_READ_ERROR_SOURCES.has(entry?.source) ? entry.source : 'unknown',
+            code: MODEL_READ_ERROR_CODES.has(entry?.code) ? entry.code : 'read_failed',
+        }))
+        : [];
+    const safeCount = (val) => (Number.isInteger(val) && val >= 0 ? val : 0);
+    return {
+        confirmed: diag.confirmed === true,
+        button_found: diag.button_found === true,
+        button_text_present: diag.button_text_present === true,
+        button_text_len: safeCount(diag.button_text_len),
+        has_selection_label: diag.has_selection_label === true,
+        selection_label_kind: MODEL_SELECTION_LABEL_KINDS.has(diag.selection_label_kind)
+            ? diag.selection_label_kind
+            : 'none',
+        radio_count: safeCount(diag.radio_count),
+        checked_radio_count: safeCount(diag.checked_radio_count),
+        disabled_radio_count: safeCount(diag.disabled_radio_count),
+        has_instant_radio: diag.has_instant_radio === true,
+        has_thinking_radio: diag.has_thinking_radio === true,
+        read_error_count: safeReadErrors.length,
+        read_errors: safeReadErrors,
+        error_code: diag.error_code ? classifyModelSelectionErrorCode(diag.error_code) : null,
+    };
+}
+
 async function readModelPickerState(page, button) {
-    const buttonText = await button.innerText().catch(() => '');
+    const readErrors = [];
+    const buttonText = await button.innerText().catch(() => {
+        readErrors.push({ source: 'button_text', code: 'read_failed' });
+        return '';
+    });
     const menu = await page.evaluate(() => {
         const radios = [...document.querySelectorAll('[role="menu"] [role="menuitemradio"]')]
             .filter(element => !element.closest('[aria-hidden="true"]'))
@@ -268,19 +334,54 @@ async function readModelPickerState(page, button) {
             radios,
             selectionLabel: label?.getAttribute('data-model-selection-label') || null,
         };
-    }).catch(() => ({ radios: [], selectionLabel: null }));
-    return { buttonText: String(buttonText || '').trim(), ...menu };
+    }).catch(() => {
+        readErrors.push({ source: 'menu', code: 'read_failed' });
+        return { radios: [], selectionLabel: null };
+    });
+    return { buttonText: String(buttonText || '').trim(), ...menu, readErrors };
 }
 
-// Select the website model before an explicit new-chat send. Returns true
-// only when the requested model is positively confirmed in the picker DOM;
-// callers must refuse to send on false rather than use the site default.
+function buildModelSelectionDiagnostic({
+    confirmed = false,
+    buttonFound = false,
+    state = null,
+    errorCode = null,
+} = {}) {
+    const buttonTextStr = typeof state?.buttonText === 'string' ? state.buttonText.trim() : '';
+    const selectionLabelStr = typeof state?.selectionLabel === 'string' ? state.selectionLabel.trim() : '';
+    const radios = Array.isArray(state?.radios) ? state.radios.slice(0, 50) : [];
+    const readErrors = Array.isArray(state?.readErrors) ? state.readErrors.slice(0, 5) : [];
+    const resolvedErrorCode = errorCode
+        ? classifyModelSelectionErrorCode(errorCode)
+        : (!buttonFound ? 'picker_button_missing' : (!confirmed ? 'selection_unconfirmed' : null));
+    return sanitizeModelSelectionDiagnostic({
+        confirmed: confirmed === true,
+        button_found: Boolean(buttonFound),
+        button_text_present: buttonTextStr.length > 0,
+        button_text_len: buttonTextStr.length,
+        has_selection_label: selectionLabelStr.length > 0,
+        selection_label_kind: classifySelectionLabelKind(selectionLabelStr),
+        radio_count: radios.length,
+        checked_radio_count: radios.filter(r => r?.checked === true).length,
+        disabled_radio_count: radios.filter(r => r?.disabled === true).length,
+        has_instant_radio: radios.some(r => String(r?.text || '').trim().toLowerCase() === 'instant'),
+        has_thinking_radio: radios.some(r => CHATGPT_NON_INSTANT_PRESETS.includes(String(r?.text || '').trim().toLowerCase())),
+        read_errors: readErrors,
+        error_code: resolvedErrorCode,
+    });
+}
+
+// Select the website model before an explicit new-chat send. Returns a
+// structured diagnostic with confirmed=true only when the requested model is
+// positively confirmed in the picker DOM; callers must refuse to send when
+// confirmed is not true rather than use the site default.
 async function selectModel(page, codeName, meta = {}) {
+    let buttonVisible = false;
+    let lastState = null;
     try {
         // 1. Wait for the model button: it renders after the composer.
         const modelSelectorBtn = page.getByRole('button', { name: CHATGPT_MODEL_BUTTON_NAME_RE }).first();
         const deadline = Date.now() + 15000;
-        let buttonVisible = false;
         while (Date.now() < deadline) {
             buttonVisible = await modelSelectorBtn.isVisible().catch(() => false);
             if (buttonVisible) break;
@@ -288,7 +389,7 @@ async function selectModel(page, codeName, meta = {}) {
         }
         if (!buttonVisible) {
             logger.warn('adapter', 'Model Selector button not found, model cannot be confirmed', meta);
-            return false;
+            return buildModelSelectionDiagnostic({ confirmed: false, buttonFound: false });
         }
 
         const openMenu = async () => {
@@ -331,26 +432,47 @@ async function selectModel(page, codeName, meta = {}) {
             }
         }
 
-        const state = await readModelPickerState(page, modelSelectorBtn);
-        const confirmed = codeName === 'Instant'
+        const isConfirmedState = (state) => codeName === 'Instant'
             ? isInstantModelPickerState(state)
             : state.radios.some(radio =>
                 targetRe.test(String(radio.text || '').trim()) && radio.checked === true);
+
+        let state = await readModelPickerState(page, modelSelectorBtn);
+        lastState = state;
+        let confirmed = isConfirmedState(state);
+        // Brief bounded read-only re-read loop in case picker DOM settles after click/open.
+        const confirmDeadline = Date.now() + 2000;
+        let reReadAttempts = 0;
+        const maxReReadAttempts = 4;
+        while (!confirmed && reReadAttempts < maxReReadAttempts && Date.now() < confirmDeadline) {
+            reReadAttempts += 1;
+            await page.waitForTimeout(250).catch(() => {});
+            state = await readModelPickerState(page, modelSelectorBtn);
+            lastState = state;
+            confirmed = isConfirmedState(state);
+        }
+
         await page.keyboard.press('Escape').catch(() => {});
+        const diagnostic = buildModelSelectionDiagnostic({ confirmed, buttonFound: true, state });
         if (!confirmed) {
             logger.warn('adapter',
-                `Model ${codeName} not confirmed: button=${JSON.stringify(state.buttonText)} ` +
-                `label=${JSON.stringify(state.selectionLabel)} radios=${JSON.stringify(state.radios)}`, meta);
+                `Model ${codeName} not confirmed: label_kind=${diagnostic.selection_label_kind} ` +
+                `radios=${diagnostic.radio_count} read_errors=${diagnostic.read_error_count}`, meta);
         } else {
             logger.info('adapter',
-                `Model confirmed: ${codeName} button=${JSON.stringify(state.buttonText)} ` +
-                `label=${JSON.stringify(state.selectionLabel)}`, meta);
+                `Model confirmed: ${codeName} label_kind=${diagnostic.selection_label_kind} ` +
+                `radios=${diagnostic.radio_count}`, meta);
         }
-        return confirmed;
-    } catch (e) {
-        logger.warn('adapter', `Failed to select model: ${e.message}`, meta);
+        return diagnostic;
+    } catch {
+        logger.warn('adapter', 'Failed to select model: selector_exception', meta);
         await page.keyboard.press('Escape').catch(() => { });
-        return false;
+        return buildModelSelectionDiagnostic({
+            confirmed: false,
+            buttonFound: buttonVisible,
+            state: lastState,
+            errorCode: 'selector_exception',
+        });
     }
 }
 

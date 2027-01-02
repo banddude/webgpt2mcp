@@ -64,6 +64,7 @@ import {
     parseChatGptConversationReference,
     resolveChatGptConversationUrl,
     selectChatGptModel,
+    sanitizeModelSelectionDiagnostic,
     findChatInput,
     focusChatGptInput,
     findChatGptSendButton,
@@ -81,7 +82,18 @@ import {
 import { getBackend } from '../../../backend/index.js';
 import { gotoWithCheck } from '../../../backend/utils/page.js';
 import { safeClick } from '../../../backend/engine/utils.js';
-import { fillExactPrompt, prepareNewChatPrompt, submitTurnOnce } from '../../chatgptSubmit.js';
+import {
+    ERROR_DETAIL_CODES,
+    classifySubmitErrorCode,
+    conversationIdFromCanonicalChatGptUrl,
+    fillExactPrompt,
+    isCanonicalChatGptNewChatUrl,
+    prepareNewChatPrompt,
+    sanitizeDiagnosticUrl,
+    submitTurnOnce,
+    verifyChatGptConversationTarget,
+    verifyChatGptNewChatTarget,
+} from '../../chatgptSubmit.js';
 import { createChatGptSessionManager } from '../../chatgptSession.js';
 import { selectChatGptControlPage } from '../../chatgptPageSelector.js';
 
@@ -637,10 +649,7 @@ export function createAdminRouter(context) {
             // Conversation ID from any page or conversation URL form (/c/<id>
             // or project-scoped /g/<project>/c/<id>). Null when the URL shows
             // no single conversation.
-            const conversationIdFromPageUrl = value => {
-                const match = String(value || '').match(/\/c\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
-                return match ? match[1].toLowerCase() : null;
-            };
+            const conversationIdFromPageUrl = conversationIdFromCanonicalChatGptUrl;
 
             // The legacy URL-guessing candidate list (/c/<id> plus configured
             // project ids) was removed for issue #18 round 2: when the cloud
@@ -734,7 +743,7 @@ export function createAdminRouter(context) {
                     if (normalizeChatUrl(page.url()) !== normalizeChatUrl(conversationUrl)) {
                         const nav = await navigateExactChat(page, conversationUrl);
                         if (!nav.ok) {
-                            return { state, stopVisible: false, error: `conversation_navigation_mismatch:${page.url()}` };
+                            return { state, stopVisible: false, error: `conversation_navigation_mismatch:${sanitizeDiagnosticUrl(page.url()) ?? 'redacted'}` };
                         }
                         navError = nav.lastError || navError;
                     } else {
@@ -757,8 +766,9 @@ export function createAdminRouter(context) {
             };
 
             // ChatGPT may show a conversation-history rate-limit modal over an otherwise
-            // valid live conversation. Try to dismiss it; if it cannot be dismissed, callers
-            // may force-click only a control they already verified is visible and enabled.
+            // valid live conversation. Try to dismiss it normally
+            // without force-clicking; if any blocking overlay remains visible, callers MUST
+            // fail closed and never activate controls synthetically or with a forced click.
             const clearConversationRateLimitModal = async (page) => {
                 const modal = page.locator('[data-testid="modal-conversation-history-rate-limit"]');
                 let visible = await modal.isVisible().catch(() => false);
@@ -779,7 +789,7 @@ export function createAdminRouter(context) {
                         await button.innerText().catch(() => ''),
                     ].filter(Boolean).join(' ').toLowerCase();
                     if (/close|dismiss|got it|okay|ok|cancel/.test(label)) {
-                        await button.click({ force: true, timeout: 5000 }).catch(() => {});
+                        await button.click({ timeout: 5000 }).catch(() => {});
                         await page.waitForTimeout(150).catch(() => {});
                         break;
                     }
@@ -789,22 +799,106 @@ export function createAdminRouter(context) {
                 return { visible, dismissed: !visible };
             };
 
-            const clickVerifiedChatGptControl = async (page, locator) => {
-                const overlay = await clearConversationRateLimitModal(page);
-                if (overlay.visible) {
-                    await locator.click({ force: true, timeout: 5000 });
-                    return { forced: true, overlay: 'conversation_history_rate_limit' };
+            const isConversationRateLimitModalVisible = async (page) => {
+                const modal = page?.locator?.('[data-testid="modal-conversation-history-rate-limit"]');
+                if (!modal || typeof modal.isVisible !== 'function') {
+                    return { visible: false, unknown: true };
                 }
-                await locator.click({ timeout: 10000 });
+                try {
+                    const visible = await modal.isVisible();
+                    if (typeof visible !== 'boolean') {
+                        return { visible: false, unknown: true };
+                    }
+                    return { visible, unknown: false };
+                } catch {
+                    return { visible: false, unknown: true };
+                }
+            };
+
+            const clickVerifiedChatGptControl = async (page, locator, { beforeActivate, activateTarget, revalidateTarget, getTarget, onBeforeClick } = {}) => {
+                const failOverlay = (unknown = false) => ({
+                    aborted: true,
+                    forced: false,
+                    overlay: unknown ? 'visibility_unknown' : 'conversation_history_rate_limit',
+                    result: {
+                        ok: false,
+                        submitted: false,
+                        submission_attempted: false,
+                        retry_automatically: false,
+                        error: unknown ? 'send_control_unavailable' : 'conversation_rate_limit_modal',
+                        actual_url: sanitizeDiagnosticUrl(page?.url?.()),
+                    },
+                });
+                const overlay = await clearConversationRateLimitModal(page);
+                if (overlay?.visible) {
+                    return failOverlay(false);
+                }
+                if (beforeActivate) {
+                    const abort = await beforeActivate({ deferAttempt: typeof activateTarget === 'function' });
+                    if (abort) return { aborted: true, result: abort };
+                }
+                const preProofOverlay = await isConversationRateLimitModalVisible(page);
+                if (preProofOverlay.visible || preProofOverlay.unknown) {
+                    return failOverlay(preProofOverlay.unknown);
+                }
+                if (typeof activateTarget === 'function') {
+                    const activation = await activateTarget();
+                    if (activation?.aborted) return { aborted: true, result: activation.result };
+                    if (activation?.acted) {
+                        return { forced: false, overlay: null };
+                    }
+                }
+                const target = typeof getTarget === 'function' ? getTarget() : locator;
+                if (!target || typeof target.click !== 'function') {
+                    return {
+                        aborted: true,
+                        result: {
+                            ok: false,
+                            submitted: false,
+                            submission_attempted: false,
+                            retry_automatically: false,
+                            error: 'send_control_unavailable',
+                            actual_url: sanitizeDiagnosticUrl(page?.url?.()),
+                        },
+                    };
+                }
+                // Zero awaits between final exact target revalidation and normal native click.
+                if (typeof revalidateTarget === 'function') {
+                    const drift = revalidateTarget();
+                    if (drift) return { aborted: true, forced: false, result: drift };
+                }
+                if (typeof onBeforeClick === 'function') {
+                    onBeforeClick();
+                }
+                try {
+                    await target.click({ timeout: 10000 });
+                } catch {
+                    const overlayNow = await isConversationRateLimitModalVisible(page);
+                    const blockedByModal = overlayNow.visible && !overlayNow.unknown;
+                    return {
+                        aborted: true,
+                        forced: false,
+                        overlay: blockedByModal ? 'conversation_history_rate_limit' : (overlayNow.unknown ? 'visibility_unknown' : null),
+                        result: {
+                            ok: false,
+                            submitted: null,
+                            submission_attempted: true,
+                            retry_automatically: false,
+                            error: blockedByModal ? 'conversation_rate_limit_modal' : 'send_outcome_unknown',
+                            actual_url: sanitizeDiagnosticUrl(page?.url?.()),
+                        },
+                    };
+                }
                 return { forced: false, overlay: null };
             };
 
-            const submitVerifiedChatGptTurn = page => submitTurnOnce({
+            const submitVerifiedChatGptTurn = (page, { verifyTarget } = {}) => submitTurnOnce({
                 page, findSendButton: findChatGptSendButton, clickControl: clickVerifiedChatGptControl,
                 clearModal: clearConversationRateLimitModal,
                 waitForComposer: p => waitForChatInput(p, { click: false, timeout: 5000 }),
                 cancelled: () => !!(req.aborted || res.destroyed || sendAttempted),
                 onAttempt: () => { sendAttempted = true; },
+                verifyTarget,
             });
 
             const waitForStoppedStream = async (page, convId, timeoutMs = 20000) => {
@@ -886,14 +980,24 @@ export function createAdminRouter(context) {
                 const deadline = Date.now() + timeoutMs;
                 let lastText = '';
                 let count = countBefore;
-                while (Date.now() < deadline) {
-                    if (normalizeChatUrl(page.url()) !== targetUrl) {
-                        return { accepted: false, count, lastText, error: 'conversation_navigation_mismatch', actual_url: page.url() };
+                const urlMismatch = () => {
+                    const actualUrl = page.url();
+                    if (normalizeChatUrl(actualUrl) !== targetUrl) {
+                        return { accepted: false, count, lastText, error: 'conversation_navigation_mismatch', actual_url: sanitizeDiagnosticUrl(actualUrl) };
                     }
+                    return null;
+                };
+                while (Date.now() < deadline) {
+                    const beforeReadMismatch = urlMismatch();
+                    if (beforeReadMismatch) return beforeReadMismatch;
 
                     count = await userMessages.count().catch(() => countBefore);
+                    const afterCountMismatch = urlMismatch();
+                    if (afterCountMismatch) return afterCountMismatch;
                     if (count > countBefore) {
                         lastText = (await userMessages.last().innerText().catch(() => '')).trim();
+                        const afterTextMismatch = urlMismatch();
+                        if (afterTextMismatch) return afterTextMismatch;
                         if (normalizeVisibleText(lastText) === normalizeVisibleText(prompt)) {
                             return { accepted: true, count, lastText, confirmed_by: 'dom' };
                         }
@@ -905,6 +1009,8 @@ export function createAdminRouter(context) {
                     // exact target chat accepted the turn and began the new response.
                     const composerText = (await readChatInputText(composer)).trim();
                     const stopVisible = await stopButton.isVisible().catch(() => false);
+                    const afterUiMismatch = urlMismatch();
+                    if (afterUiMismatch) return afterUiMismatch;
                     if (!normalizeVisibleText(composerText) && stopVisible) {
                         return { accepted: true, count, lastText, confirmed_by: 'ui_new_generation' };
                     }
@@ -923,7 +1029,7 @@ export function createAdminRouter(context) {
                     return {
                         ok: false,
                         error: navigateExactChatError(nav),
-                        actual_url: nav.actualUrl || page.url(),
+                        actual_url: sanitizeDiagnosticUrl(nav.actualUrl || page.url()),
                         ...(nav.gateReason ? { gate_reason: nav.gateReason } : {}),
                         ...(nav.resolutionError ? { resolution_error: nav.resolutionError } : {}),
                         ...(nav.resolutionHttp ? { resolution_http: nav.resolutionHttp } : {}),
@@ -941,19 +1047,30 @@ export function createAdminRouter(context) {
                 // hydrated a fresh new-chat composer under the target URL while
                 // the resolver was 429ing, and the submit created a stray chat.
                 const preType = await waitForVerifiedComposerTarget(page, convId, { timeoutMs: 5000 });
-                logger.info('Admin', `Pre-type gate for ${convId}: ok=${preType.ok}${preType.reason ? ` reason=${preType.reason}` : ''} url=${preType.url} conversationId=${preType.conversationId} threadMessages=${preType.threadMessages}`);
+                logger.info('Admin', `Pre-type gate for ${convId}: ok=${preType.ok}${preType.reason ? ` reason=${preType.reason}` : ''} url=${sanitizeDiagnosticUrl(preType.url) ?? 'redacted'} conversationId=${preType.conversationId} threadMessages=${preType.threadMessages}`);
                 if (!preType.ok) {
-                    logger.warn('Admin', `Refusing to type into composer for ${convId}: pre-type gate failed (${preType.reason}); page is at ${page.url()}`);
+                    logger.warn('Admin', `Refusing to type into composer for ${convId}: pre-type gate failed (${preType.reason}); page is at ${sanitizeDiagnosticUrl(page.url()) ?? 'redacted'}`);
                     return {
                         ok: false,
                         error: 'pretype_composer_verification_failed',
                         reason: preType.reason,
-                        actual_url: page.url(),
+                        actual_url: sanitizeDiagnosticUrl(page.url()),
                     };
                 }
 
                 // Replace any draft text and verify the entire supplied message before sending.
-                const exact = await fillExactPrompt(composer, prompt, readChatInputText);
+                let exact = false;
+                try {
+                    exact = await fillExactPrompt(composer, prompt, readChatInputText, {
+                        page,
+                        verifyTarget: p => verifyChatGptConversationTarget(p, convId),
+                    });
+                } catch (error) {
+                    if (error?.name === 'TargetNavigationMismatchError' && error.mismatch) {
+                        return error.mismatch;
+                    }
+                    throw error;
+                }
                 if (!exact) {
                         logger.warn('Admin', `composer mismatch expected=${prompt.length} actual=${(await readChatInputText(composer)).length}`);
                     return {
@@ -965,11 +1082,13 @@ export function createAdminRouter(context) {
                     };
                 }
 
-                const submission = await submitVerifiedChatGptTurn(page);
+                const submission = await submitVerifiedChatGptTurn(page, {
+                    verifyTarget: p => verifyChatGptConversationTarget(p, convId),
+                });
                 if (!submission.ok) {
-                    return { ...submission, actual_url: page.url() };
+                    return { ...submission, actual_url: sanitizeDiagnosticUrl(page.url()) };
                 }
-                logger.info('Admin', `Submitted exact turn for ${convId}; url after submit: ${page.url()}`);
+                logger.info('Admin', `Submitted exact turn for ${convId}; url after submit: ${sanitizeDiagnosticUrl(page.url()) ?? 'redacted'}`);
 
                 const accepted = await waitForExactUserTurn(page, conversationUrl, prompt, userCountBefore);
                 if (!accepted.accepted) {
@@ -980,16 +1099,16 @@ export function createAdminRouter(context) {
                         // the actual URL and the stray conversation id instead
                         // of a bare mismatch that hides the stray chat.
                         const stray = await readStrayConversationAfterSubmit(page, convId, { settleMs: 6000 });
-                        logger.warn('Admin', `Exact turn for ${convId} landed OUTSIDE the target conversation: url=${stray.url} stray=${stray.isStray} strayConversationId=${stray.conversationId || 'none'}`);
+                        logger.warn('Admin', `Exact turn for ${convId} landed OUTSIDE the target conversation: url=${sanitizeDiagnosticUrl(stray.url) ?? 'redacted'} stray=${stray.isStray} strayConversationId=${stray.conversationId || 'none'}`);
                         return {
                             ok: false,
                             submitted: true,
                             error: 'conversation_navigation_mismatch',
-                            actual_url: stray.url,
+                            actual_url: sanitizeDiagnosticUrl(stray.url),
                             ...(stray.conversationId && stray.conversationId !== convId ? { stray_conversation_id: stray.conversationId } : {}),
                         };
                     }
-                    return { ok: false, submitted: null, submission_attempted: true, retry_automatically: false, error: accepted.error || 'exact_user_turn_not_confirmed', last_user_text: accepted.lastText, actual_url: accepted.actual_url || page.url() };
+                    return { ok: false, submitted: null, submission_attempted: true, retry_automatically: false, error: accepted.error || 'exact_user_turn_not_confirmed', actual_url: sanitizeDiagnosticUrl(accepted.actual_url || page.url()) };
                 }
 
                 return {
@@ -1005,11 +1124,10 @@ export function createAdminRouter(context) {
             const navigateNewChat = async page => {
                 const homeUrl = 'https://chatgpt.com/';
                 const currentUrl = page.url();
-                const currentIsHome = currentUrl === homeUrl || currentUrl === 'https://chatgpt.com';
-                if (!currentIsHome) {
+                if (!isCanonicalChatGptNewChatUrl(currentUrl)) {
                     await gotoWithCheck(page, homeUrl, { timeout: 60000 });
                 }
-                if (conversationIdFromPageUrl(page.url())) {
+                if (!isCanonicalChatGptNewChatUrl(page.url())) {
                     return { ok: false, error: 'new_chat_navigation_mismatch', actualUrl: page.url() };
                 }
                 await dismissStaleChatGptAuthDialog(page);
@@ -1033,16 +1151,38 @@ export function createAdminRouter(context) {
                     if (model !== undefined && model !== null && model !== 'gpt-instant') {
                         return { ok: false, error: 'new_chat_model_must_be_gpt_instant', submitted: false };
                     }
-                    const modelSelected = await selectChatGptModel(page, 'Instant', { source: 'admin-dispatch' });
-                    if (!modelSelected) {
+                    const modelSelection = await selectChatGptModel(page, 'Instant', { source: 'admin-dispatch' });
+                    const modelConfirmed = modelSelection === true || modelSelection?.confirmed === true;
+                    if (!modelConfirmed) {
                         logger.error('Admin', 'Instant model selection unconfirmed; refusing to send new chat on site default');
-                        return { ok: false, error: 'instant_model_selection_unconfirmed', submitted: false };
+                        const modelDiagnostic = sanitizeModelSelectionDiagnostic(modelSelection);
+                        return {
+                            ok: false,
+                            error: 'instant_model_selection_unconfirmed',
+                            submitted: false,
+                            ...(modelDiagnostic ? { model_diagnostic: modelDiagnostic } : {}),
+                        };
+                    }
+
+                    const afterModelTarget = verifyChatGptNewChatTarget(page);
+                    if (!afterModelTarget.ok) {
+                        return { ok: false, error: afterModelTarget.error, submitted: false, submission_attempted: false, retry_automatically: false, actual_url: sanitizeDiagnosticUrl(afterModelTarget.actual_url) };
                     }
 
                     const userMessages = page.locator('[data-message-author-role="user"]');
                     const userCountBefore = await userMessages.count().catch(() => 0);
-                    const { composer, exact } = await prepareNewChatPrompt(
-                        () => focusChatGptInput(page, { timeout: 15000 }), prompt, readChatInputText);
+                    const afterCountTarget = verifyChatGptNewChatTarget(page);
+                    if (!afterCountTarget.ok) {
+                        return { ok: false, error: afterCountTarget.error, submitted: false, submission_attempted: false, retry_automatically: false, actual_url: sanitizeDiagnosticUrl(afterCountTarget.actual_url) };
+                    }
+
+                    const { composer, exact, aborted } = await prepareNewChatPrompt(
+                        () => focusChatGptInput(page, { timeout: 15000 }),
+                        prompt,
+                        readChatInputText,
+                        { page, verifyTarget: verifyChatGptNewChatTarget },
+                    );
+                    if (aborted) return aborted;
                     if (!exact) {
                         logger.warn('Admin', `composer mismatch expected=${prompt.length} actual=${(await readChatInputText(composer)).length}`);
                         return {
@@ -1054,28 +1194,62 @@ export function createAdminRouter(context) {
                     };
                     }
 
+                    const preSubmitUrl = page.url();
+                    if (!isCanonicalChatGptNewChatUrl(preSubmitUrl)) {
+                        return { ok: false, error: 'new_chat_navigation_mismatch', submitted: false, submission_attempted: false, retry_automatically: false, actual_url: sanitizeDiagnosticUrl(preSubmitUrl) };
+                    }
+
                     try {
-                        const submission = await submitVerifiedChatGptTurn(page);
+                        const submission = await submitVerifiedChatGptTurn(page, {
+                            verifyTarget: verifyChatGptNewChatTarget,
+                        });
                         if (!submission.ok) {
-                            return { ...submission, actual_url: page.url() };
+                            return { ...submission, actual_url: sanitizeDiagnosticUrl(page.url()) };
                         }
                         const deadline = Date.now() + 10000;
                         let latestUserText = '';
                         let stopVisible = false;
                         let capturedConversationId = null;
+                        const urlDriftedFromCaptured = () => {
+                            if (!capturedConversationId) return null;
+                            const currentUrl = page.url();
+                            if (conversationIdFromPageUrl(currentUrl) !== capturedConversationId) {
+                                return {
+                                    ok: false,
+                                    submitted: null,
+                                    submission_attempted: true,
+                                    retry_automatically: false,
+                                    error: 'conversation_navigation_mismatch',
+                                    conversation_id: capturedConversationId,
+                                    conversation_url: `https://chatgpt.com/c/${capturedConversationId}`,
+                                    actual_url: sanitizeDiagnosticUrl(currentUrl),
+                                };
+                            }
+                            return null;
+                        };
                         while (Date.now() < deadline) {
                             // Only the post-click page URL identifies a new chat. A
                             // response event from the restored page can belong to an
                             // older conversation that ChatGPT is still loading.
-                            capturedConversationId = conversationIdFromPageUrl(page.url()) || capturedConversationId;
+                            if (!capturedConversationId) {
+                                capturedConversationId = conversationIdFromPageUrl(page.url());
+                            }
+                            const beforeReadDrift = urlDriftedFromCaptured();
+                            if (beforeReadDrift) return beforeReadDrift;
                             const count = await userMessages.count().catch(() => userCountBefore);
+                            const afterCountDrift = urlDriftedFromCaptured();
+                            if (afterCountDrift) return afterCountDrift;
                             if (count > userCountBefore) {
                                 latestUserText = (await userMessages.last().innerText().catch(() => '')).trim();
+                                const afterTextDrift = urlDriftedFromCaptured();
+                                if (afterTextDrift) return afterTextDrift;
                                 if (normalizeVisibleText(latestUserText) === normalizeVisibleText(prompt)) {
                                     if (!capturedConversationId) {
                                         await page.waitForTimeout(250);
-                                        capturedConversationId = conversationIdFromPageUrl(page.url());
+                                        capturedConversationId = capturedConversationId || conversationIdFromPageUrl(page.url());
                                     }
+                                    const afterWaitDrift = urlDriftedFromCaptured();
+                                    if (afterWaitDrift) return afterWaitDrift;
                                     if (!capturedConversationId) continue;
                                     return {
                                         ok: true,
@@ -1086,13 +1260,15 @@ export function createAdminRouter(context) {
                                         acceptance_confirmed_by: 'dom',
                                         response_started: null,
                                         stream_status_after: null,
-                                        model_selected: modelSelected,
+                                        model_selected: modelConfirmed,
                                     };
                                 }
                             }
 
                             stopVisible = await page.locator(CHATGPT_STOP_BUTTON_SELECTOR).first().isVisible().catch(() => false);
                             const composerEmpty = !normalizeVisibleText(await readChatInputText(composer));
+                            const afterUiDrift = urlDriftedFromCaptured();
+                            if (afterUiDrift) return afterUiDrift;
                             if (capturedConversationId && composerEmpty && stopVisible) {
                                 return {
                                     ok: true,
@@ -1103,7 +1279,7 @@ export function createAdminRouter(context) {
                                     acceptance_confirmed_by: 'ui_new_generation',
                                     response_started: true,
                                     stream_status_after: null,
-                                    model_selected: modelSelected,
+                                    model_selected: modelConfirmed,
                                 };
                             }
                             await page.waitForTimeout(200);
@@ -1111,12 +1287,15 @@ export function createAdminRouter(context) {
                         // UI state can lag even when the exact turn was saved.
                         // Take bounded read-only snapshots of this new chat;
                         // a failure or mismatch stays uncertain and no send is retried.
+                        const beforeCloudDrift = urlDriftedFromCaptured();
+                        if (beforeCloudDrift) return beforeCloudDrift;
                         if (capturedConversationId
-                            && conversationIdFromPageUrl(page.url()) === capturedConversationId
                             && await confirmNewUserTurnWithRetry(page, capturedConversationId, prompt, {
                                 sleep: ms => page.waitForTimeout(ms),
                                 log: (reason, status) => logger.warn('Admin', `New chat snapshot check: reason=${reason}${status === null ? '' : ` status=${status}`}`),
                             })) {
+                            const afterCloudDrift = urlDriftedFromCaptured();
+                            if (afterCloudDrift) return afterCloudDrift;
                             return {
                                 ok: true, submitted: true,
                                 conversation_id: capturedConversationId,
@@ -1124,7 +1303,7 @@ export function createAdminRouter(context) {
                                 exact_user_turn_confirmed: true,
                                 acceptance_confirmed_by: 'cloud_exact_user_turn',
                                 response_started: null, stream_status_after: null,
-                                model_selected: modelSelected,
+                                model_selected: modelConfirmed,
                             };
                         }
                         return {
@@ -1135,8 +1314,7 @@ export function createAdminRouter(context) {
                             error: 'new_conversation_user_turn_not_confirmed',
                             conversation_id: capturedConversationId,
                             conversation_url: capturedConversationId ? `https://chatgpt.com/c/${capturedConversationId}` : null,
-                            last_user_text: latestUserText,
-                            actual_url: page.url(),
+                            actual_url: sanitizeDiagnosticUrl(page.url()),
                         };
                     } finally {
                         // No response-body or stream listener is attached here. The
@@ -1144,7 +1322,7 @@ export function createAdminRouter(context) {
                         // then leaves the assistant generation entirely alone.
                     }
                 } catch (error) {
-                    return { ok: false, submitted: sendAttempted ? null : false, submission_attempted: sendAttempted, retry_automatically: false, actual_url: page.url(), error: error?.message || 'new_conversation_submit_failed' };
+                    return { ok: false, submitted: sendAttempted ? null : false, submission_attempted: sendAttempted, retry_automatically: false, actual_url: sanitizeDiagnosticUrl(page.url()), error: 'new_conversation_submit_failed', detail: classifySubmitErrorCode(error, ERROR_DETAIL_CODES.SUBMIT_FAILED) };
                 }
             };
 
@@ -1179,7 +1357,7 @@ export function createAdminRouter(context) {
                             ...(nav.gateReason ? { gate_reason: nav.gateReason } : {}),
                             ...(nav.resolutionError ? { resolution_error: nav.resolutionError } : {}),
                             ...(nav.resolutionHttp ? { resolution_http: nav.resolutionHttp } : {}),
-                            actual_url: nav.actualUrl || page.url(),
+                            actual_url: sanitizeDiagnosticUrl(nav.actualUrl || page.url()),
                             conversation_url: conversationUrl,
                         });
                         return;
@@ -1209,7 +1387,11 @@ export function createAdminRouter(context) {
                         return;
                     }
 
-                    await clickVerifiedChatGptControl(page, page.locator(CHATGPT_STOP_BUTTON_SELECTOR).first());
+                    const stopClick = await clickVerifiedChatGptControl(page, page.locator(CHATGPT_STOP_BUTTON_SELECTOR).first());
+                    if (stopClick?.aborted) {
+                        sendJson(res, 409, { success: false, ...stopClick.result });
+                        return;
+                    }
                     const stopped = await waitForStoppedStream(page, convId);
                     if (!stopped.stopped) {
                         sendJson(res, 409, {
@@ -1266,7 +1448,7 @@ export function createAdminRouter(context) {
                         ...(nav.gateReason ? { gate_reason: nav.gateReason } : {}),
                         ...(nav.resolutionError ? { resolution_error: nav.resolutionError } : {}),
                         ...(nav.resolutionHttp ? { resolution_http: nav.resolutionHttp } : {}),
-                        actual_url: nav.actualUrl || page.url(),
+                        actual_url: sanitizeDiagnosticUrl(nav.actualUrl || page.url()),
                     });
                     return;
                 }
@@ -1297,6 +1479,10 @@ export function createAdminRouter(context) {
                 // without interrupting the generation the user is actually watching.
                 const stopButton = page.locator(CHATGPT_STOP_BUTTON_SELECTOR).first();
                 const stopClick = await clickVerifiedChatGptControl(page, stopButton);
+                if (stopClick?.aborted) {
+                    sendJson(res, 409, { success: false, active: true, ...stopClick.result });
+                    return;
+                }
                 const stopped = await waitForStoppedStream(page, convId);
                 if (!stopped.stopped) {
                     sendJson(res, 409, { success: false, active: true, error: 'stop_not_confirmed', stream_status_after_stop: stopped.state?.status || null, stop_ui: stopped.ui || null });
@@ -1417,7 +1603,7 @@ export function createAdminRouter(context) {
                             ...(nav.gateReason ? { gate_reason: nav.gateReason } : {}),
                             ...(nav.resolutionError ? { resolution_error: nav.resolutionError } : {}),
                             ...(nav.resolutionHttp ? { resolution_http: nav.resolutionHttp } : {}),
-                                    actual_url: nav.actualUrl || page.url(),
+                                    actual_url: sanitizeDiagnosticUrl(nav.actualUrl || page.url()),
                                     conversation_url: conversationUrl,
                                 });
                                 return;
@@ -1449,7 +1635,11 @@ export function createAdminRouter(context) {
                                     return;
                                 }
                                 mode = 'interrupt';
-                                await clickVerifiedChatGptControl(page, page.locator(CHATGPT_STOP_BUTTON_SELECTOR).first());
+                                const stopClick = await clickVerifiedChatGptControl(page, page.locator(CHATGPT_STOP_BUTTON_SELECTOR).first());
+                                if (stopClick?.aborted) {
+                                    sendJson(res, 409, { success: false, submitted: false, detached: false, active_before: true, ...stopClick.result });
+                                    return;
+                                }
                                 const stopped = await waitForStoppedStream(page, convId);
                                 if (!stopped.stopped) {
                                     sendJson(res, 409, {
@@ -1475,7 +1665,7 @@ export function createAdminRouter(context) {
                                     active_before: wasActive,
                                     ...sent,
                                     conversation_url: conversationUrl,
-                                    actual_url: page.url(),
+                                    actual_url: sanitizeDiagnosticUrl(page.url()),
                                 });
                                 return;
                             }
