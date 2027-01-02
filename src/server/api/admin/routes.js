@@ -743,7 +743,7 @@ export function createAdminRouter(context) {
                     if (normalizeChatUrl(page.url()) !== normalizeChatUrl(conversationUrl)) {
                         const nav = await navigateExactChat(page, conversationUrl);
                         if (!nav.ok) {
-                            return { state, stopVisible: false, error: `conversation_navigation_mismatch:${page.url()}` };
+                            return { state, stopVisible: false, error: `conversation_navigation_mismatch:${sanitizeDiagnosticUrl(page.url()) ?? 'redacted'}` };
                         }
                         navError = nav.lastError || navError;
                     } else {
@@ -990,9 +990,9 @@ export function createAdminRouter(context) {
                 // hydrated a fresh new-chat composer under the target URL while
                 // the resolver was 429ing, and the submit created a stray chat.
                 const preType = await waitForVerifiedComposerTarget(page, convId, { timeoutMs: 5000 });
-                logger.info('Admin', `Pre-type gate for ${convId}: ok=${preType.ok}${preType.reason ? ` reason=${preType.reason}` : ''} url=${preType.url} conversationId=${preType.conversationId} threadMessages=${preType.threadMessages}`);
+                logger.info('Admin', `Pre-type gate for ${convId}: ok=${preType.ok}${preType.reason ? ` reason=${preType.reason}` : ''} url=${sanitizeDiagnosticUrl(preType.url) ?? 'redacted'} conversationId=${preType.conversationId} threadMessages=${preType.threadMessages}`);
                 if (!preType.ok) {
-                    logger.warn('Admin', `Refusing to type into composer for ${convId}: pre-type gate failed (${preType.reason}); page is at ${page.url()}`);
+                    logger.warn('Admin', `Refusing to type into composer for ${convId}: pre-type gate failed (${preType.reason}); page is at ${sanitizeDiagnosticUrl(page.url()) ?? 'redacted'}`);
                     return {
                         ok: false,
                         error: 'pretype_composer_verification_failed',
@@ -1031,7 +1031,7 @@ export function createAdminRouter(context) {
                 if (!submission.ok) {
                     return { ...submission, actual_url: sanitizeDiagnosticUrl(page.url()) };
                 }
-                logger.info('Admin', `Submitted exact turn for ${convId}; url after submit: ${page.url()}`);
+                logger.info('Admin', `Submitted exact turn for ${convId}; url after submit: ${sanitizeDiagnosticUrl(page.url()) ?? 'redacted'}`);
 
                 const accepted = await waitForExactUserTurn(page, conversationUrl, prompt, userCountBefore);
                 if (!accepted.accepted) {
@@ -1042,7 +1042,7 @@ export function createAdminRouter(context) {
                         // the actual URL and the stray conversation id instead
                         // of a bare mismatch that hides the stray chat.
                         const stray = await readStrayConversationAfterSubmit(page, convId, { settleMs: 6000 });
-                        logger.warn('Admin', `Exact turn for ${convId} landed OUTSIDE the target conversation: url=${stray.url} stray=${stray.isStray} strayConversationId=${stray.conversationId || 'none'}`);
+                        logger.warn('Admin', `Exact turn for ${convId} landed OUTSIDE the target conversation: url=${sanitizeDiagnosticUrl(stray.url) ?? 'redacted'} stray=${stray.isStray} strayConversationId=${stray.conversationId || 'none'}`);
                         return {
                             ok: false,
                             submitted: true,

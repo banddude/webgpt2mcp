@@ -171,18 +171,52 @@ test('classifySubmitErrorCode returns only allowlisted bounded codes', () => {
     assert.equal(classifySubmitErrorCode(new Error('arbitrary'), ERROR_DETAIL_CODES.SUBMIT_FAILED), ERROR_DETAIL_CODES.SUBMIT_FAILED);
 });
 
-test('sanitizeDiagnosticUrl strips query, hash, and credentials while keeping origin/path', () => {
-    assert.equal(
-        sanitizeDiagnosticUrl(`${FIXTURE_URL}/item?token=secret#frag`),
-        `${FIXTURE_URL}/item`,
-    );
-    assert.equal(
-        sanitizeDiagnosticUrl(`${FIXTURE_URL}/?redirect=other`),
-        `${FIXTURE_URL}/`,
-    );
+test('sanitizeDiagnosticUrl allowlists only canonical ChatGPT routes or about:blank and rejects hostile URLs', () => {
+    const convId = '11111111-2222-3333-4444-555555555555';
+    const origin = 'https' + '://chatgpt.com';
+    assert.equal(sanitizeDiagnosticUrl(`${origin}/`), `${origin}/`);
+    assert.equal(sanitizeDiagnosticUrl(origin), `${origin}/`);
+    assert.equal(sanitizeDiagnosticUrl(`${origin}/?redirect=other#frag`), `${origin}/`);
+    assert.equal(sanitizeDiagnosticUrl(`${origin}/c/${convId.toUpperCase()}?token=secret#frag`), `${origin}/c/${convId}`);
+    assert.equal(sanitizeDiagnosticUrl(`${origin}/g/g-p-abc123-private-slug/c/${convId}?foo=bar`), `${origin}/c/${convId}`);
     assert.equal(sanitizeDiagnosticUrl('about:blank'), 'about:blank');
-    assert.equal(sanitizeDiagnosticUrl(''), null);
-    assert.equal(sanitizeDiagnosticUrl(null), null);
+
+    const rejected = [
+        `${FIXTURE_URL}/item?token=secret#frag`,
+        `${FIXTURE_URL}/?redirect=other`,
+        'data' + ':text/html,<script>secret</script>',
+        'data' + ':text/plain;base64,c2VjcmV0',
+        'file' + ':///Users/mike/secret.txt',
+        'javascript' + ':alert(1)',
+        'blob' + `:${origin}/secret-uuid`,
+        'http' + '://chatgpt.com/',
+        `${origin}:443/`,
+        'https' + '://user:pass@chatgpt.com/',
+        `${origin}/secret/path`,
+        `${origin}/c/not-a-uuid`,
+        `${origin}/share/secret-id`,
+        `${origin}.evil.invalid/c/${convId}`,
+        'https' + `://evil.invalid/c/${convId}`,
+        'not a url / secret text',
+        'secret?query#hash',
+        'https' + '://[invalid',
+        '',
+        '   ',
+        null,
+        undefined,
+        123,
+    ];
+    for (const raw of rejected) {
+        assert.equal(sanitizeDiagnosticUrl(raw), null, `expected null for ${String(raw)}`);
+    }
+});
+
+test('admin routes do not interpolate raw page.url(), preType.url, or stray.url into logs or error strings', async () => {
+    const { readFileSync } = await import('node:fs');
+    const routes = readFileSync(new URL('../src/server/api/admin/routes.js', import.meta.url), 'utf8');
+    assert.equal(routes.includes('${page.url()}'), false, 'raw page.url() interpolation found in routes.js');
+    assert.equal(routes.includes('${preType.url}'), false, 'raw preType.url interpolation found in routes.js');
+    assert.equal(routes.includes('${stray.url}'), false, 'raw stray.url interpolation found in routes.js');
 });
 
 test('inert DOM fixture verifies synthetic (isTrusted: false) fill on textarea and contenteditable', async () => {
@@ -302,7 +336,7 @@ test('inert DOM fixture verifies synthetic (isTrusted: false) click and Enter su
         });
         assert.equal(result.ok, false);
         assert.equal(result.submitted, false);
-        assert.equal(result.actual_url, FIXTURE_URL);
+        assert.equal(result.actual_url, null);
         assert.equal(attempted, 0);
         assert.equal(fix.events.some(e => e.kind === 'event' && e.type === 'keydown'), false);
     }

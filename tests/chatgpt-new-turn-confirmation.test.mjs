@@ -221,7 +221,7 @@ test('submitTurnOnce rejects fake origin and pre-click URL drift during async wa
         });
         assert.equal(result.ok, false);
         assert.equal(result.error, 'new_chat_navigation_mismatch');
-        assert.equal(result.actual_url, 'https://chatgpt.com:8443/');
+        assert.equal(result.actual_url, null);
         assert.equal(result.submitted, false);
         assert.equal(result.submission_attempted, false);
         assert.equal(result.retry_automatically, false);
@@ -297,7 +297,7 @@ test('verifyChatGptConversationTarget rejects A->B drift and fake-origin A using
     );
     assert.deepEqual(
         verifyChatGptConversationTarget({ url: () => `https://evil.com/c/${idA}` }, idA),
-        { ok: false, error: 'conversation_navigation_mismatch', actual_url: `https://evil.com/c/${idA}` },
+        { ok: false, error: 'conversation_navigation_mismatch', actual_url: null },
     );
 
     // Pre-click drift inside submitTurnOnce on existing-conversation target

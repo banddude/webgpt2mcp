@@ -28,18 +28,17 @@ export function sanitizeDiagnosticUrl(rawUrl) {
     if (typeof rawUrl !== 'string' || !rawUrl) return null;
     const trimmed = rawUrl.trim();
     if (!trimmed) return null;
-    if (trimmed === 'about:blank') return trimmed;
-    try {
-        const parsed = new URL(trimmed);
-        parsed.search = '';
-        parsed.hash = '';
-        parsed.username = '';
-        parsed.password = '';
-        return parsed.toString();
-    } catch {
-        const cut = trimmed.search(/[?#]/);
-        return cut === -1 ? trimmed : trimmed.slice(0, cut);
+    if (trimmed === 'about:blank') return 'about:blank';
+    const parsed = parseCanonicalChatGptUrl(trimmed);
+    if (!parsed) return null;
+    if (parsed.pathname === '/') {
+        return `${CANONICAL_CHATGPT_ORIGIN}/`;
     }
+    const convMatch = parsed.pathname.match(CANONICAL_CONVERSATION_PATH_RE);
+    if (convMatch) {
+        return `${CANONICAL_CHATGPT_ORIGIN}/c/${convMatch[1].toLowerCase()}`;
+    }
+    return null;
 }
 
 function normalizeTargetMismatch(result, page, defaultError = 'new_chat_navigation_mismatch') {
