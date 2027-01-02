@@ -795,11 +795,20 @@ export function createAdminRouter(context) {
                 return { visible, dismissed: !visible };
             };
 
-            const clickVerifiedChatGptControl = async (page, locator, { beforeActivate, getTarget } = {}) => {
+            const clickVerifiedChatGptControl = async (page, locator, { beforeActivate, activateTarget, getTarget } = {}) => {
                 const overlay = await clearConversationRateLimitModal(page);
                 if (beforeActivate) {
                     const abort = await beforeActivate();
                     if (abort) return { aborted: true, result: abort };
+                }
+                if (typeof activateTarget === 'function') {
+                    const activation = await activateTarget();
+                    if (activation?.aborted) return { aborted: true, result: activation.result };
+                    if (activation?.acted) {
+                        return overlay.visible
+                            ? { forced: true, overlay: 'conversation_history_rate_limit' }
+                            : { forced: false, overlay: null };
+                    }
                 }
                 const target = typeof getTarget === 'function' ? getTarget() : locator;
                 if (!target || typeof target.click !== 'function') {

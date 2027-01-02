@@ -713,3 +713,194 @@ test('submitTurnOnce clicks pinned ElementHandle and uses pinned press instead o
         assert.equal(attempts, 0);
     }
 });
+
+test('same-document SPA route drift at action boundary fails closed on fill, click, and Enter while handle stays connected', async () => {
+    const idA = '11111111-1111-1111-1111-111111111111';
+    const idB = '22222222-2222-2222-2222-222222222222';
+    const urlA = `https://chatgpt.com/c/${idA}`;
+    const urlB = `https://chatgpt.com/c/${idB}`;
+    const verifyConvA = p => verifyChatGptConversationTarget(p, idA);
+
+    const makeInertDocFixture = ({ tagName = 'DIV', isContentEditable = true, driftOnEvalCall = 2 } = {}) => {
+        const doc = {
+            location: { href: urlA },
+            defaultView: {
+                Event: class FakeEvent { constructor(type, opts) { this.type = type; this.opts = opts; } },
+                KeyboardEvent: class FakeKeyboardEvent { constructor(type, opts) { this.type = type; this.opts = opts; } },
+            },
+        };
+        const events = [];
+        let evalCount = 0;
+        let domClicks = 0;
+        let domValue = '';
+        let disposed = 0;
+        const el = {
+            ownerDocument: doc,
+            isConnected: true,
+            tagName,
+            isContentEditable,
+            get value() { return domValue; },
+            set value(v) { domValue = v; },
+            get textContent() { return domValue; },
+            set textContent(v) { domValue = v; },
+            focus() { events.push('focus'); },
+            click() { domClicks++; events.push('dom_click'); },
+            dispatchEvent(ev) { events.push(`event:${ev.type}${ev.opts?.key ? ':' + ev.opts.key : ''}`); return true; },
+        };
+        const page = { url: () => doc.location.href };
+        const handle = {
+            page: () => page,
+            fill: async () => { throw new Error('must not call separate async ElementHandle.fill'); },
+            click: async () => { throw new Error('must not call separate async ElementHandle.click'); },
+            press: async () => { throw new Error('must not call separate async ElementHandle.press'); },
+            dispose: async () => { disposed++; },
+            evaluate: async (fn, args) => {
+                evalCount++;
+                // Simulate same-document SPA pushState right before action runs
+                // while keeping the exact same DOM element connected in the same document.
+                if (driftOnEvalCall !== null && evalCount === driftOnEvalCall) {
+                    doc.location.href = urlB;
+                }
+                const prevDoc = globalThis.document;
+                globalThis.document = doc;
+                try {
+                    return fn(el, args);
+                } finally {
+                    if (prevDoc === undefined) delete globalThis.document;
+                    else globalThis.document = prevDoc;
+                }
+            },
+        };
+        const locator = {
+            page: () => page,
+            elementHandle: async () => handle,
+            fill: async () => { throw new Error('must not call Locator.fill'); },
+            click: async () => { throw new Error('must not call Locator.click'); },
+        };
+        return {
+            doc, el, page, handle, locator,
+            stats: () => ({ evalCount, domClicks, domValue, disposed, events: [...events] }),
+        };
+    };
+
+    // 1. fillExactPrompt fails closed when SPA route drifts after pin while handle stays connected
+    {
+        const fx = makeInertDocFixture({ tagName: 'TEXTAREA', isContentEditable: false, driftOnEvalCall: 2 });
+        await assert.rejects(
+            () => fillExactPrompt(fx.locator, 'secret prompt', async () => fx.el.value, {
+                page: fx.page,
+                verifyTarget: verifyConvA,
+            }),
+            err => err?.name === 'TargetNavigationMismatchError'
+                && err?.mismatch?.ok === false
+                && err?.mismatch?.error === 'conversation_navigation_mismatch'
+                && err?.mismatch?.actual_url === urlB
+                && err?.mismatch?.submitted === false
+                && err?.mismatch?.submission_attempted === false
+                && err?.mismatch?.retry_automatically === false,
+        );
+        const s = fx.stats();
+        assert.equal(s.domValue, '', 'drifted conversation must never be filled');
+        assert.equal(s.disposed, 1);
+    }
+
+    // 2. submitTurnOnce button path fails closed when SPA route drifts before atomic click
+    {
+        const fx = makeInertDocFixture({ tagName: 'BUTTON', isContentEditable: false, driftOnEvalCall: 2 });
+        const res = await submitTurnOnce({
+            page: fx.page,
+            verifyTarget: verifyConvA,
+            findSendButton: async () => fx.locator,
+            clickControl: async (_p, _loc, { beforeActivate, activateTarget }) => {
+                const abort = await beforeActivate();
+                if (abort) return { aborted: true, result: abort };
+                return activateTarget();
+            },
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => { throw new Error('should not fall back to composer'); },
+        });
+        assert.equal(res.ok, false);
+        assert.equal(res.error, 'conversation_navigation_mismatch');
+        assert.equal(res.actual_url, urlB);
+        assert.equal(res.submitted, false);
+        assert.equal(res.submission_attempted, false);
+        assert.equal(res.retry_automatically, false);
+        const s = fx.stats();
+        assert.equal(s.domClicks, 0, 'drifted conversation must never be clicked');
+        assert.equal(s.disposed, 1);
+    }
+
+    // 3. submitTurnOnce keyboard path fails closed when SPA route drifts before atomic Enter
+    {
+        const fx = makeInertDocFixture({ tagName: 'DIV', isContentEditable: true, driftOnEvalCall: 2 });
+        let attempts = 0;
+        const res = await submitTurnOnce({
+            page: fx.page,
+            verifyTarget: verifyConvA,
+            findSendButton: async () => null,
+            clickControl: async () => {},
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => ({
+                ...fx.locator,
+                focus: async () => {},
+            }),
+            onAttempt: () => { attempts++; },
+        });
+        assert.equal(res.ok, false);
+        assert.equal(res.error, 'conversation_navigation_mismatch');
+        assert.equal(res.actual_url, urlB);
+        assert.equal(res.submitted, false);
+        assert.equal(res.submission_attempted, false);
+        assert.equal(res.retry_automatically, false);
+        assert.equal(attempts, 0);
+        const s = fx.stats();
+        assert.equal(s.events.some(e => e.includes('keydown:Enter')), false, 'drifted conversation must never receive Enter');
+        assert.equal(s.disposed, 1);
+    }
+
+    // 4. Positive atomic path: route unchanged => executes in-document without separate async click/fill/press
+    {
+        const fillFx = makeInertDocFixture({ tagName: 'TEXTAREA', isContentEditable: false, driftOnEvalCall: null });
+        const exact = await fillExactPrompt(fillFx.locator, 'hello world', async () => fillFx.el.value, {
+            page: fillFx.page,
+            verifyTarget: verifyConvA,
+        });
+        assert.equal(exact, true);
+        assert.equal(fillFx.stats().domValue, 'hello world');
+        assert.equal(fillFx.stats().disposed, 1);
+
+        const btnFx = makeInertDocFixture({ tagName: 'BUTTON', isContentEditable: false, driftOnEvalCall: null });
+        const btnRes = await submitTurnOnce({
+            page: btnFx.page,
+            verifyTarget: verifyConvA,
+            findSendButton: async () => btnFx.locator,
+            clickControl: async (_p, _loc, { beforeActivate, activateTarget }) => {
+                const abort = await beforeActivate();
+                if (abort) return { aborted: true, result: abort };
+                return activateTarget();
+            },
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => { throw new Error('unused'); },
+        });
+        assert.equal(btnRes.ok, true);
+        assert.equal(btnRes.submitted, true);
+        assert.equal(btnFx.stats().domClicks, 1);
+        assert.equal(btnFx.stats().disposed, 1);
+
+        const kbFx = makeInertDocFixture({ tagName: 'DIV', isContentEditable: true, driftOnEvalCall: null });
+        const kbRes = await submitTurnOnce({
+            page: kbFx.page,
+            verifyTarget: verifyConvA,
+            findSendButton: async () => null,
+            clickControl: async () => {},
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => ({ ...kbFx.locator, focus: async () => {} }),
+        });
+        assert.equal(kbRes.ok, true);
+        assert.equal(kbRes.submitted, true);
+        assert.equal(kbRes.method, 'keyboard');
+        assert.equal(kbFx.stats().events.includes('event:keydown:Enter'), true);
+        assert.equal(kbFx.stats().events.includes('event:keyup:Enter'), true);
+        assert.equal(kbFx.stats().disposed, 1);
+    }
+});

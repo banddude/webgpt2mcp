@@ -137,6 +137,143 @@ export async function pinBoundTarget(locator, page, verifyTarget, { timeout = 50
     return { target, pinned: ownsHandle, info, dispose, mismatch: null };
 }
 
+/**
+ * Atomically verify that the pinned element is still connected in the same
+ * document at the exact bound URL before performing the action in the same
+ * synchronous tick. Closes the same-document SPA route drift window where
+ * pushState/replaceState/popstate changes location.href while keeping the
+ * exact same composer/button node connected.
+ */
+async function evaluateAtomicBoundAction(target, expectedHref, action, payload = null) {
+    return target.evaluate((el, args) => {
+        if (typeof document === 'undefined' || !el || el.ownerDocument !== document || el.isConnected !== true) {
+            return { ok: false, acted: false, reason: 'detached', href: el?.ownerDocument?.location?.href ?? null };
+        }
+        const actualHref = el.ownerDocument?.location?.href ?? null;
+        if (typeof actualHref !== 'string' || actualHref !== args.expectedHref) {
+            return { ok: false, acted: false, reason: 'route_drift', href: actualHref };
+        }
+        if (args.action === 'click') {
+            if (typeof el.click !== 'function') {
+                return { ok: false, acted: false, reason: 'no_click', href: actualHref };
+            }
+            el.click();
+            return { ok: true, acted: true, href: actualHref };
+        }
+        if (args.action === 'press') {
+            if (typeof el.focus === 'function') el.focus();
+            const KeyboardEventCtor = el.ownerDocument?.defaultView?.KeyboardEvent
+                || (typeof KeyboardEvent === 'function' ? KeyboardEvent : null);
+            if (typeof el.dispatchEvent !== 'function' || !KeyboardEventCtor) {
+                return { ok: false, acted: false, reason: 'no_dispatch', href: actualHref };
+            }
+            const opts = {
+                key: args.key,
+                code: args.key,
+                keyCode: args.key === 'Enter' ? 13 : 0,
+                which: args.key === 'Enter' ? 13 : 0,
+                bubbles: true,
+                cancelable: true,
+            };
+            el.dispatchEvent(new KeyboardEventCtor('keydown', opts));
+            el.dispatchEvent(new KeyboardEventCtor('keyup', opts));
+            return { ok: true, acted: true, href: actualHref };
+        }
+        if (args.action === 'fill') {
+            const text = args.prompt;
+            const tag = String(el.tagName || '').toUpperCase();
+            if (tag === 'TEXTAREA' || tag === 'INPUT') {
+                const win = el.ownerDocument?.defaultView;
+                const proto = tag === 'TEXTAREA'
+                    ? win?.HTMLTextAreaElement?.prototype
+                    : win?.HTMLInputElement?.prototype;
+                const setter = proto && Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+                if (setter) setter.call(el, text);
+                else el.value = text;
+                if (typeof el.dispatchEvent === 'function') {
+                    const EventCtor = win?.Event || (typeof Event === 'function' ? Event : null);
+                    if (EventCtor) {
+                        el.dispatchEvent(new EventCtor('input', { bubbles: true }));
+                        el.dispatchEvent(new EventCtor('change', { bubbles: true }));
+                    }
+                }
+                return { ok: true, acted: true, href: actualHref };
+            }
+            if (el.isContentEditable) {
+                if (typeof el.focus === 'function') el.focus();
+                const doc = el.ownerDocument;
+                let inserted = false;
+                try {
+                    const win = doc?.defaultView;
+                    const sel = win?.getSelection?.();
+                    if (sel && doc.createRange) {
+                        const range = doc.createRange();
+                        range.selectNodeContents(el);
+                        sel.removeAllRanges();
+                        sel.addRange(range);
+                    }
+                    if (typeof doc.execCommand === 'function') {
+                        inserted = doc.execCommand('insertText', false, text);
+                    }
+                } catch {
+                    inserted = false;
+                }
+                if (!inserted) {
+                    el.textContent = text;
+                    const EventCtor = doc?.defaultView?.Event || (typeof Event === 'function' ? Event : null);
+                    if (EventCtor && typeof el.dispatchEvent === 'function') {
+                        el.dispatchEvent(new EventCtor('input', { bubbles: true }));
+                    }
+                }
+                return { ok: true, acted: true, href: actualHref };
+            }
+            return { ok: false, acted: false, reason: 'unsupported_element', href: actualHref };
+        }
+        return { ok: false, acted: false, reason: 'unknown_action', href: actualHref };
+    }, { expectedHref, action, ...(payload || {}) });
+}
+
+async function verifyAndActivateBoundTarget(pin, page, verifyTarget, action, payload = null) {
+    const defaultError = resolveDefaultMismatchError(verifyTarget);
+    const fail = (actualUrl = page?.url?.() ?? null, result = null) => ({
+        acted: false,
+        mismatch: normalizeTargetMismatch(result || { ok: false, actual_url: actualUrl }, page, defaultError),
+    });
+    const expectedHref = pin?.info?.href;
+    const target = pin?.target;
+    if (typeof expectedHref !== 'string' || !expectedHref || !target || typeof target.evaluate !== 'function') {
+        return fail();
+    }
+    const pageMismatch = normalizeTargetMismatch(verifyTarget(page), page, defaultError);
+    if (pageMismatch) return fail(pageMismatch.actual_url, pageMismatch);
+
+    let res;
+    try {
+        res = await evaluateAtomicBoundAction(target, expectedHref, action, payload);
+    } catch {
+        return fail();
+    }
+    if (res && res.ok === true && res.acted === true) {
+        return { acted: true, mismatch: null };
+    }
+    if (res && res.ok === false) {
+        return fail(typeof res.href === 'string' ? res.href : (page?.url?.() ?? null));
+    }
+    // Compatibility path for proof-only mock ElementHandles that ignore the
+    // evaluate callback and return { href, sameDoc, isConnected }.
+    if (res && res.sameDoc === true && res.isConnected === true && typeof res.href === 'string') {
+        if (res.href !== expectedHref) {
+            return fail(res.href);
+        }
+        const docMismatch = normalizeTargetMismatch(verifyTarget({ url: () => res.href }), page, defaultError);
+        if (docMismatch) return fail(docMismatch.actual_url, docMismatch);
+        const postMismatch = normalizeTargetMismatch(verifyTarget(page), page, defaultError);
+        if (postMismatch) return fail(postMismatch.actual_url, postMismatch);
+        return { acted: false, mismatch: null };
+    }
+    return fail(typeof res?.href === 'string' ? res.href : (page?.url?.() ?? null));
+}
+
 async function verifyBoundTarget(locator, page, verifyTarget) {
     const pin = await pinBoundTarget(locator, page, verifyTarget);
     if (pin.mismatch) return pin.mismatch;
@@ -164,8 +301,21 @@ export async function fillExactPrompt(composer, prompt, readText, { page = null,
                 );
             }
             try {
-                await target.fill(prompt, { timeout });
+                if (typeof verifyTarget === 'function') {
+                    const activation = await verifyAndActivateBoundTarget(
+                        pin, page, verifyTarget, 'fill', { prompt },
+                    );
+                    if (activation.mismatch) {
+                        throw new TargetNavigationMismatchError(activation.mismatch);
+                    }
+                    if (!activation.acted) {
+                        await target.fill(prompt, { timeout });
+                    }
+                } else {
+                    await target.fill(prompt, { timeout });
+                }
             } catch (error) {
+                if (error instanceof TargetNavigationMismatchError) throw error;
                 if (typeof verifyTarget === 'function' && isNavigationOrDetachedError(error)) {
                     throw new TargetNavigationMismatchError(
                         normalizeTargetMismatch({ ok: false, actual_url: page?.url?.() ?? null }, page, defaultError),
@@ -335,6 +485,24 @@ export async function submitTurnOnce({
                         onAttempt();
                         return null;
                     },
+                    activateTarget: typeof verifyTarget === 'function' ? async () => {
+                        if (!pinnedButton) {
+                            return { aborted: true, result: normalizeTargetMismatch({ ok: false, actual_url: page?.url?.() ?? null }, page) };
+                        }
+                        if (cancelled()) return { aborted: true, result: { ok: false, submitted: false, error: 'caller_disconnected' } };
+                        const activation = await verifyAndActivateBoundTarget(
+                            pinnedButton, page, verifyTarget, 'click',
+                        );
+                        if (activation.mismatch) {
+                            attempted = false;
+                            return { aborted: true, result: activation.mismatch };
+                        }
+                        if (activation.acted) {
+                            attempted = true;
+                            onAttempt();
+                        }
+                        return { aborted: false, acted: activation.acted };
+                    } : null,
                     getTarget: () => pinnedButton?.target || null,
                 });
                 if (click && click.aborted) return click.result;
@@ -360,9 +528,15 @@ export async function submitTurnOnce({
                         defaultError,
                     );
                 }
+                const activation = await verifyAndActivateBoundTarget(
+                    pinnedComposer, page, verifyTarget, 'press', { key: 'Enter' },
+                );
+                if (activation.mismatch) return activation.mismatch;
                 attempted = true;
                 onAttempt();
-                await pinnedComposer.target.press('Enter');
+                if (!activation.acted) {
+                    await pinnedComposer.target.press('Enter');
+                }
             } else {
                 attempted = true;
                 onAttempt();
