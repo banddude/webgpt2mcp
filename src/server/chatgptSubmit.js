@@ -609,9 +609,10 @@ export async function submitTurnOnce({
     waitForComposer,
     cancelled = () => false,
     onAttempt = () => {},
-    verifyTarget = () => ({ ok: true }),
+    verifyTarget = null,
 }) {
-    const checkTarget = () => normalizeTargetMismatch(verifyTarget(page), page);
+    const hasBoundTarget = typeof verifyTarget === 'function';
+    const checkTarget = () => (hasBoundTarget ? normalizeTargetMismatch(verifyTarget(page), page) : null);
 
     const beforeSubmit = () => {
         if (cancelled()) return { ok: false, submitted: false, error: 'caller_disconnected' };
@@ -687,7 +688,7 @@ export async function submitTurnOnce({
         }
         // Bound sends must use an actionability-respecting native Send click, never a
         // keyboard Enter fallback that bypasses modal/hit-target checks (HOLD 8299053314).
-        if (typeof verifyTarget === 'function') {
+        if (hasBoundTarget) {
             return {
                 ok: false,
                 submitted: false,
@@ -704,7 +705,11 @@ export async function submitTurnOnce({
         if (cancelled()) return { ok: false, submitted: false, error: 'caller_disconnected' };
         attempted = true;
         onAttempt();
-        await page.keyboard.press('Enter');
+        if (typeof composer?.press === 'function') {
+            await composer.press('Enter');
+        } else {
+            await page.keyboard.press('Enter');
+        }
         return { ok: true, submitted: true, method: 'keyboard' };
     } catch (error) {
         // Even a visibility error can arrive after a click reached the website.
