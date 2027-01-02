@@ -1047,3 +1047,300 @@ test('submitTurnOnce button path with cancelled: () => sendAttempted does not se
     const routesSrc = fs.readFileSync(new URL('../src/server/api/admin/routes.js', import.meta.url), 'utf8');
     assert.match(routesSrc, /beforeActivate\(\{\s*deferAttempt:\s*typeof activateTarget === 'function'\s*\}\)/);
 });
+
+test('in-document press/fill recheck ownerDocument/URL/connection after focus and between events (HOLD 8294919468)', async () => {
+    const base = 'https:' + '//' + 'chatgpt.com/c/';
+    const urlA = base + '11111111-1111-4111-8111-111111111111';
+    const urlB = base + '22222222-2222-4222-8222-222222222222';
+    const verifyConvA = (p) => verifyChatGptConversationTarget(p, '11111111-1111-4111-8111-111111111111');
+
+    const withDoc = async (doc, fn) => {
+        const prevDoc = globalThis.document;
+        globalThis.document = doc;
+        try {
+            return await fn();
+        } finally {
+            if (prevDoc === undefined) delete globalThis.document;
+            else globalThis.document = prevDoc;
+        }
+    };
+
+    // 1. press: focus() synchronously navigates -> zero keydown/keyup dispatched, safe abort
+    {
+        const events = [];
+        const doc = {
+            location: { href: urlA },
+            defaultView: {
+                KeyboardEvent: class { constructor(type) { this.type = type; } },
+                Event: class { constructor(type) { this.type = type; } },
+            },
+        };
+        const el = {
+            ownerDocument: doc,
+            isConnected: true,
+            focus() { doc.location.href = urlB; },
+            dispatchEvent(ev) { events.push(ev.type); },
+        };
+        const page = { url: () => doc.location.href };
+        const handle = {
+            page: () => page,
+            press: async () => { throw new Error('fallback press must not run'); },
+            dispose: async () => {},
+            evaluate: async (fn, args) => withDoc(doc, () => fn(el, args)),
+        };
+        const composer = {
+            page: () => page,
+            focus: async () => {},
+            elementHandle: async () => handle,
+        };
+        let attempted = 0;
+        const res = await submitTurnOnce({
+            page,
+            verifyTarget: verifyConvA,
+            findSendButton: async () => null,
+            clickControl: async () => { throw new Error('unused'); },
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => composer,
+            onAttempt: () => { attempted++; },
+        });
+        assert.deepEqual(events, []);
+        assert.equal(res.ok, false);
+        assert.equal(res.submitted, false);
+        assert.equal(res.submission_attempted, false);
+        assert.equal(res.retry_automatically, false);
+        assert.equal(res.error, 'conversation_navigation_mismatch');
+        assert.equal(res.actual_url, urlB);
+        assert.equal(attempted, 0);
+    }
+
+    // 2. press: keydown handler synchronously navigates -> no keyup, unknown attempted delivery
+    {
+        const events = [];
+        const doc = {
+            location: { href: urlA },
+            defaultView: {
+                KeyboardEvent: class { constructor(type) { this.type = type; } },
+                Event: class { constructor(type) { this.type = type; } },
+            },
+        };
+        const el = {
+            ownerDocument: doc,
+            isConnected: true,
+            focus() {},
+            dispatchEvent(ev) {
+                events.push(ev.type);
+                if (ev.type === 'keydown') doc.location.href = urlB;
+            },
+        };
+        const page = { url: () => doc.location.href };
+        const handle = {
+            page: () => page,
+            press: async () => { throw new Error('fallback press must not run'); },
+            dispose: async () => {},
+            evaluate: async (fn, args) => withDoc(doc, () => fn(el, args)),
+        };
+        const composer = {
+            page: () => page,
+            focus: async () => {},
+            elementHandle: async () => handle,
+        };
+        let attempted = 0;
+        const res = await submitTurnOnce({
+            page,
+            verifyTarget: verifyConvA,
+            findSendButton: async () => null,
+            clickControl: async () => { throw new Error('unused'); },
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => composer,
+            onAttempt: () => { attempted++; },
+        });
+        assert.deepEqual(events, ['keydown']);
+        assert.equal(res.ok, false);
+        assert.equal(res.submitted, null);
+        assert.equal(res.submission_attempted, true);
+        assert.equal(res.retry_automatically, false);
+        assert.equal(res.error, 'send_outcome_unknown');
+        assert.equal(res.actual_url, urlB);
+        assert.equal(attempted, 1);
+    }
+
+    // 3. fill (contenteditable): focus() synchronously navigates -> no execCommand/textContent/input
+    {
+        let execCalls = 0;
+        let textWrites = 0;
+        const events = [];
+        const doc = {
+            location: { href: urlA },
+            defaultView: {
+                Event: class { constructor(type) { this.type = type; } },
+                getSelection: () => null,
+            },
+            execCommand: () => { execCalls++; return true; },
+        };
+        const el = {
+            ownerDocument: doc,
+            isConnected: true,
+            isContentEditable: true,
+            tagName: 'DIV',
+            focus() { doc.location.href = urlB; },
+            dispatchEvent(ev) { events.push(ev.type); },
+            set textContent(_v) { textWrites++; },
+            get textContent() { return ''; },
+        };
+        const page = { url: () => doc.location.href };
+        const handle = {
+            page: () => page,
+            fill: async () => { throw new Error('fallback fill must not run'); },
+            dispose: async () => {},
+            evaluate: async (fn, args) => withDoc(doc, () => fn(el, args)),
+        };
+        const composer = {
+            page: () => page,
+            elementHandle: async () => handle,
+        };
+        const prepared = await prepareNewChatPrompt(
+            async () => composer,
+            'hello',
+            async () => '',
+            { page, verifyTarget: verifyConvA },
+        );
+        assert.equal(execCalls, 0);
+        assert.equal(textWrites, 0);
+        assert.deepEqual(events, []);
+        assert.equal(prepared.composer, null);
+        assert.equal(prepared.exact, false);
+        assert.equal(prepared.aborted?.error, 'conversation_navigation_mismatch');
+        assert.equal(prepared.aborted?.actual_url, urlB);
+    }
+
+    // 4. fill (TEXTAREA): input handler synchronously navigates -> no change event dispatched
+    {
+        const events = [];
+        let storedValue = '';
+        const doc = {
+            location: { href: urlA },
+            defaultView: {
+                Event: class { constructor(type) { this.type = type; } },
+            },
+        };
+        const el = {
+            ownerDocument: doc,
+            isConnected: true,
+            tagName: 'TEXTAREA',
+            get value() { return storedValue; },
+            set value(v) { storedValue = v; },
+            dispatchEvent(ev) {
+                events.push(ev.type);
+                if (ev.type === 'input') doc.location.href = urlB;
+            },
+        };
+        const page = { url: () => doc.location.href };
+        const handle = {
+            page: () => page,
+            fill: async () => { throw new Error('fallback fill must not run'); },
+            dispose: async () => {},
+            evaluate: async (fn, args) => withDoc(doc, () => fn(el, args)),
+        };
+        const composer = {
+            page: () => page,
+            elementHandle: async () => handle,
+        };
+        const prepared = await prepareNewChatPrompt(
+            async () => composer,
+            'hello',
+            async () => storedValue,
+            { page, verifyTarget: verifyConvA },
+        );
+        assert.deepEqual(events, ['input']);
+        assert.equal(prepared.composer, null);
+        assert.equal(prepared.exact, false);
+        assert.equal(prepared.aborted?.error, 'conversation_navigation_mismatch');
+        assert.equal(prepared.aborted?.actual_url, urlB);
+    }
+});
+
+test('rejected evaluate after dispatch reports unknown attempted delivery, never safe retry (HOLD 8294919468)', async () => {
+    const base = 'https:' + '//' + 'chatgpt.com/c/';
+    const urlA = base + '11111111-1111-4111-8111-111111111111';
+    const verifyConvA = (p) => verifyChatGptConversationTarget(p, '11111111-1111-4111-8111-111111111111');
+
+    const routesClickControl = async (p, loc, { beforeActivate, activateTarget }) => {
+        const abort = await beforeActivate({ deferAttempt: typeof activateTarget === 'function' });
+        if (abort) return { aborted: true, result: abort };
+        const activation = await activateTarget();
+        if (activation?.aborted) return { aborted: true, result: activation.result };
+        return { forced: false, overlay: null };
+    };
+
+    // 1. Button click path: evaluate rejects on 2nd call (dispatch)
+    {
+        let evalCalls = 0;
+        let sendAttempted = false;
+        let attemptCount = 0;
+        const page = { url: () => urlA };
+        const handle = {
+            page: () => page,
+            click: async () => { throw new Error('fallback click must not run'); },
+            dispose: async () => {},
+            evaluate: async () => {
+                evalCalls++;
+                if (evalCalls === 1) return { href: urlA, sameDoc: true, isConnected: true };
+                throw new Error('Execution context was destroyed, most likely because of a navigation');
+            },
+        };
+        const locator = { page: () => page, elementHandle: async () => handle };
+        const res = await submitTurnOnce({
+            page,
+            verifyTarget: verifyConvA,
+            findSendButton: async () => locator,
+            clickControl: routesClickControl,
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => { throw new Error('unused'); },
+            cancelled: () => sendAttempted,
+            onAttempt: () => { sendAttempted = true; attemptCount++; },
+        });
+        assert.equal(res.ok, false);
+        assert.equal(res.submitted, null);
+        assert.equal(res.submission_attempted, true);
+        assert.equal(res.retry_automatically, false);
+        assert.equal(res.error, 'send_outcome_unknown');
+        assert.equal(sendAttempted, true);
+        assert.equal(attemptCount, 1);
+    }
+
+    // 2. Keyboard press path: evaluate rejects on 2nd call (dispatch)
+    {
+        let evalCalls = 0;
+        let sendAttempted = false;
+        let attemptCount = 0;
+        const page = { url: () => urlA };
+        const handle = {
+            page: () => page,
+            press: async () => { throw new Error('fallback press must not run'); },
+            dispose: async () => {},
+            evaluate: async () => {
+                evalCalls++;
+                if (evalCalls === 1) return { href: urlA, sameDoc: true, isConnected: true };
+                throw new Error('Execution context was destroyed, most likely because of a navigation');
+            },
+        };
+        const composer = { page: () => page, focus: async () => {}, elementHandle: async () => handle };
+        const res = await submitTurnOnce({
+            page,
+            verifyTarget: verifyConvA,
+            findSendButton: async () => null,
+            clickControl: async () => { throw new Error('unused'); },
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => composer,
+            cancelled: () => sendAttempted,
+            onAttempt: () => { sendAttempted = true; attemptCount++; },
+        });
+        assert.equal(res.ok, false);
+        assert.equal(res.submitted, null);
+        assert.equal(res.submission_attempted, true);
+        assert.equal(res.retry_automatically, false);
+        assert.equal(res.error, 'send_outcome_unknown');
+        assert.equal(sendAttempted, true);
+        assert.equal(attemptCount, 1);
+    }
+});

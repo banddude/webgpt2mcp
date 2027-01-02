@@ -153,27 +153,38 @@ export async function pinBoundTarget(locator, page, verifyTarget, { timeout = 50
  */
 async function evaluateAtomicBoundAction(target, expectedHref, action, payload = null) {
     return target.evaluate((el, args) => {
-        if (typeof document === 'undefined' || !el || el.ownerDocument !== document || el.isConnected !== true) {
-            return { ok: false, acted: false, reason: 'detached', href: el?.ownerDocument?.location?.href ?? null };
-        }
-        const actualHref = el.ownerDocument?.location?.href ?? null;
-        if (typeof actualHref !== 'string' || actualHref !== args.expectedHref) {
-            return { ok: false, acted: false, reason: 'route_drift', href: actualHref };
-        }
+        const boundDoc = el?.ownerDocument ?? null;
+        const checkBound = () => {
+            if (typeof document === 'undefined' || !el || !boundDoc || el.ownerDocument !== boundDoc || el.ownerDocument !== document || el.isConnected !== true) {
+                return { ok: false, acted: false, reason: 'detached', href: el?.ownerDocument?.location?.href ?? null };
+            }
+            const href = boundDoc.location?.href ?? null;
+            if (typeof href !== 'string' || href !== args.expectedHref) {
+                return { ok: false, acted: false, reason: 'route_drift', href };
+            }
+            return null;
+        };
+        const initialFail = checkBound();
+        if (initialFail) return initialFail;
+        const actualHref = boundDoc.location.href;
         if (args.action === 'click') {
             if (typeof el.click !== 'function') {
                 return { ok: false, acted: false, reason: 'no_click', href: actualHref };
             }
+            const beforeClickFail = checkBound();
+            if (beforeClickFail) return beforeClickFail;
             el.click();
             return { ok: true, acted: true, href: actualHref };
         }
         if (args.action === 'press') {
-            if (typeof el.focus === 'function') el.focus();
-            const KeyboardEventCtor = el.ownerDocument?.defaultView?.KeyboardEvent
+            const KeyboardEventCtor = boundDoc.defaultView?.KeyboardEvent
                 || (typeof KeyboardEvent === 'function' ? KeyboardEvent : null);
             if (typeof el.dispatchEvent !== 'function' || !KeyboardEventCtor) {
                 return { ok: false, acted: false, reason: 'no_dispatch', href: actualHref };
             }
+            if (typeof el.focus === 'function') el.focus();
+            const afterFocusFail = checkBound();
+            if (afterFocusFail) return afterFocusFail;
             const opts = {
                 key: args.key,
                 code: args.key,
@@ -183,6 +194,10 @@ async function evaluateAtomicBoundAction(target, expectedHref, action, payload =
                 cancelable: true,
             };
             el.dispatchEvent(new KeyboardEventCtor('keydown', opts));
+            const afterKeydownFail = checkBound();
+            if (afterKeydownFail) {
+                return { ...afterKeydownFail, acted: true, partial: true };
+            }
             el.dispatchEvent(new KeyboardEventCtor('keyup', opts));
             return { ok: true, acted: true, href: actualHref };
         }
@@ -190,17 +205,23 @@ async function evaluateAtomicBoundAction(target, expectedHref, action, payload =
             const text = args.prompt;
             const tag = String(el.tagName || '').toUpperCase();
             if (tag === 'TEXTAREA' || tag === 'INPUT') {
-                const win = el.ownerDocument?.defaultView;
+                const win = boundDoc.defaultView;
                 const proto = tag === 'TEXTAREA'
                     ? win?.HTMLTextAreaElement?.prototype
                     : win?.HTMLInputElement?.prototype;
                 const setter = proto && Object.getOwnPropertyDescriptor(proto, 'value')?.set;
                 if (setter) setter.call(el, text);
                 else el.value = text;
+                const afterValueFail = checkBound();
+                if (afterValueFail) return afterValueFail;
                 if (typeof el.dispatchEvent === 'function') {
                     const EventCtor = win?.Event || (typeof Event === 'function' ? Event : null);
                     if (EventCtor) {
                         el.dispatchEvent(new EventCtor('input', { bubbles: true }));
+                        const afterInputFail = checkBound();
+                        if (afterInputFail) {
+                            return { ...afterInputFail, acted: true, partial: true };
+                        }
                         el.dispatchEvent(new EventCtor('change', { bubbles: true }));
                     }
                 }
@@ -208,26 +229,33 @@ async function evaluateAtomicBoundAction(target, expectedHref, action, payload =
             }
             if (el.isContentEditable) {
                 if (typeof el.focus === 'function') el.focus();
-                const doc = el.ownerDocument;
+                const afterFocusFail = checkBound();
+                if (afterFocusFail) return afterFocusFail;
                 let inserted = false;
                 try {
-                    const win = doc?.defaultView;
+                    const win = boundDoc.defaultView;
                     const sel = win?.getSelection?.();
-                    if (sel && doc.createRange) {
-                        const range = doc.createRange();
+                    if (sel && boundDoc.createRange) {
+                        const range = boundDoc.createRange();
                         range.selectNodeContents(el);
                         sel.removeAllRanges();
                         sel.addRange(range);
                     }
-                    if (typeof doc.execCommand === 'function') {
-                        inserted = doc.execCommand('insertText', false, text);
+                    const beforeExecFail = checkBound();
+                    if (beforeExecFail) return beforeExecFail;
+                    if (typeof boundDoc.execCommand === 'function') {
+                        inserted = boundDoc.execCommand('insertText', false, text);
                     }
                 } catch {
                     inserted = false;
                 }
                 if (!inserted) {
+                    const beforeFallbackFail = checkBound();
+                    if (beforeFallbackFail) return beforeFallbackFail;
                     el.textContent = text;
-                    const EventCtor = doc?.defaultView?.Event || (typeof Event === 'function' ? Event : null);
+                    const afterTextFail = checkBound();
+                    if (afterTextFail) return afterTextFail;
+                    const EventCtor = boundDoc.defaultView?.Event || (typeof Event === 'function' ? Event : null);
                     if (EventCtor && typeof el.dispatchEvent === 'function') {
                         el.dispatchEvent(new EventCtor('input', { bubbles: true }));
                     }
@@ -254,16 +282,47 @@ async function verifyAndActivateBoundTarget(pin, page, verifyTarget, action, pay
     const pageMismatch = normalizeTargetMismatch(verifyTarget(page), page, defaultError);
     if (pageMismatch) return fail(pageMismatch.actual_url, pageMismatch);
 
+    const isSubmit = action === 'click' || action === 'press';
     let res;
     try {
         res = await evaluateAtomicBoundAction(target, expectedHref, action, payload);
-    } catch {
+    } catch (error) {
+        if (isSubmit) {
+            return {
+                acted: true,
+                unknown: true,
+                mismatch: {
+                    ok: false,
+                    submitted: null,
+                    submission_attempted: true,
+                    retry_automatically: false,
+                    error: 'send_outcome_unknown',
+                    actual_url: page?.url?.() ?? null,
+                    detail: error?.message || String(error),
+                },
+            };
+        }
         return fail();
     }
     if (res && res.ok === true && res.acted === true) {
         return { acted: true, mismatch: null };
     }
     if (res && res.ok === false) {
+        if (isSubmit && res.acted === true) {
+            return {
+                acted: true,
+                unknown: true,
+                mismatch: {
+                    ok: false,
+                    submitted: null,
+                    submission_attempted: true,
+                    retry_automatically: false,
+                    error: 'send_outcome_unknown',
+                    actual_url: typeof res.href === 'string' ? res.href : (page?.url?.() ?? null),
+                    reason: res.reason,
+                },
+            };
+        }
         return fail(typeof res.href === 'string' ? res.href : (page?.url?.() ?? null));
     }
     // Compatibility path for proof-only mock ElementHandles that ignore the
@@ -506,7 +565,12 @@ export async function submitTurnOnce({
                             pinnedButton, page, verifyTarget, 'click',
                         );
                         if (activation.mismatch) {
-                            attempted = false;
+                            if (activation.unknown || activation.acted) {
+                                attempted = true;
+                                onAttempt();
+                            } else {
+                                attempted = false;
+                            }
                             return { aborted: true, result: activation.mismatch };
                         }
                         attempted = true;
@@ -541,7 +605,13 @@ export async function submitTurnOnce({
                 const activation = await verifyAndActivateBoundTarget(
                     pinnedComposer, page, verifyTarget, 'press', { key: 'Enter' },
                 );
-                if (activation.mismatch) return activation.mismatch;
+                if (activation.mismatch) {
+                    if (activation.unknown || activation.acted) {
+                        attempted = true;
+                        onAttempt();
+                    }
+                    return activation.mismatch;
+                }
                 attempted = true;
                 onAttempt();
                 if (!activation.acted) {
