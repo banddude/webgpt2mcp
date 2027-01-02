@@ -181,22 +181,41 @@ export async function pinBoundTarget(locator, page, verifyTarget, { timeout = 50
 }
 
 /**
- * Atomically verify that the pinned element is still connected in the same
- * document at the exact bound URL before performing the action in the same
- * synchronous tick. Closes the same-document SPA route drift window where
- * pushState/replaceState/popstate changes location.href while keeping the
- * exact same composer/button node connected.
+ * Verify in-document that the pinned element is still connected in the same
+ * document at the exact bound URL, is not disabled or hidden, and has no
+ * visible provider blocking overlay.
  *
- * Trade-off note: DOM el.click() / dispatchEvent(KeyboardEvent|Event) emit
- * synthetic events (isTrusted: false), whereas Playwright/CDP ElementHandle
- * click/fill/press emit trusted events (isTrusted: true) over a separate async
- * IPC boundary. To keep the route check and activation atomic with zero async
- * gap, this helper runs in-document and fails closed on any drift or error
- * without falling back to an unguarded async fill/click/press.
+ * For submit/stop actions ('click' and 'press'), this helper is strictly
+ * proof-only: it NEVER emits synthetic el.click() or dispatchEvent() calls.
+ * Callers must activate controls through ordinary actionability-respecting
+ * Playwright/CDP click() or press() without force: true.
  */
 async function evaluateAtomicBoundAction(target, expectedHref, action, payload = null) {
     return target.evaluate((el, args) => {
         const boundDoc = el?.ownerDocument ?? null;
+        const win = boundDoc?.defaultView ?? null;
+        const isElementVisible = (node) => {
+            if (!node) return false;
+            if (node.hidden === true) return false;
+            if (typeof node.getAttribute === 'function' && node.getAttribute('aria-hidden') === 'true') {
+                return false;
+            }
+            if (typeof node.checkVisibility === 'function' && node.checkVisibility() === false) {
+                return false;
+            }
+            const style = win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle(node) : null;
+            if (style && (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0')) {
+                return false;
+            }
+            if (typeof node.getBoundingClientRect === 'function') {
+                const rect = node.getBoundingClientRect();
+                if (rect && typeof rect.width === 'number' && typeof rect.height === 'number'
+                    && (rect.width <= 0 || rect.height <= 0)) {
+                    return false;
+                }
+            }
+            return true;
+        };
         const checkBound = () => {
             if (typeof document === 'undefined' || !el || !boundDoc || el.ownerDocument !== boundDoc || el.ownerDocument !== document || el.isConnected !== true) {
                 return { ok: false, acted: false, reason: 'detached', href: el?.ownerDocument?.location?.href ?? null };
@@ -207,42 +226,38 @@ async function evaluateAtomicBoundAction(target, expectedHref, action, payload =
             }
             return null;
         };
+        const checkActionableAndUnblocked = (href) => {
+            if (typeof boundDoc.querySelector === 'function') {
+                const overlay = boundDoc.querySelector('[data-testid="modal-conversation-history-rate-limit"]');
+                if (overlay && isElementVisible(overlay)) {
+                    return { ok: false, acted: false, reason: 'conversation_rate_limit_modal', href };
+                }
+            }
+            if (el.disabled === true || (typeof el.getAttribute === 'function' && el.getAttribute('aria-disabled') === 'true')) {
+                return { ok: false, acted: false, reason: 'target_disabled', href };
+            }
+            if (!isElementVisible(el)) {
+                return { ok: false, acted: false, reason: 'target_hidden', href };
+            }
+            return null;
+        };
         const initialFail = checkBound();
         if (initialFail) return initialFail;
         const actualHref = boundDoc.location.href;
         if (args.action === 'click') {
-            if (typeof el.click !== 'function') {
-                return { ok: false, acted: false, reason: 'no_click', href: actualHref };
-            }
-            const beforeClickFail = checkBound();
-            if (beforeClickFail) return beforeClickFail;
-            el.click();
-            return { ok: true, acted: true, href: actualHref };
+            const actionFail = checkActionableAndUnblocked(actualHref);
+            if (actionFail) return actionFail;
+            return { ok: true, acted: false, proof: true, href: actualHref };
         }
         if (args.action === 'press') {
-            const KeyboardEventCtor = boundDoc.defaultView?.KeyboardEvent
-                || (typeof KeyboardEvent === 'function' ? KeyboardEvent : null);
-            if (typeof el.dispatchEvent !== 'function' || !KeyboardEventCtor) {
-                return { ok: false, acted: false, reason: 'no_dispatch', href: actualHref };
-            }
+            const actionFail = checkActionableAndUnblocked(actualHref);
+            if (actionFail) return actionFail;
             if (typeof el.focus === 'function') el.focus();
             const afterFocusFail = checkBound();
             if (afterFocusFail) return afterFocusFail;
-            const opts = {
-                key: args.key,
-                code: args.key,
-                keyCode: args.key === 'Enter' ? 13 : 0,
-                which: args.key === 'Enter' ? 13 : 0,
-                bubbles: true,
-                cancelable: true,
-            };
-            el.dispatchEvent(new KeyboardEventCtor('keydown', opts));
-            const afterKeydownFail = checkBound();
-            if (afterKeydownFail) {
-                return { ...afterKeydownFail, acted: true, partial: true };
-            }
-            el.dispatchEvent(new KeyboardEventCtor('keyup', opts));
-            return { ok: true, acted: true, href: actualHref };
+            const afterFocusActionFail = checkActionableAndUnblocked(boundDoc.location.href);
+            if (afterFocusActionFail) return afterFocusActionFail;
+            return { ok: true, acted: false, proof: true, href: actualHref };
         }
         if (args.action === 'fill') {
             const text = args.prompt;
@@ -350,6 +365,9 @@ async function verifyAndActivateBoundTarget(pin, page, verifyTarget, action, pay
     if (res && res.ok === true && res.acted === true) {
         return { acted: true, mismatch: null };
     }
+    if (res && res.ok === true && res.proof === true && res.acted === false) {
+        return { acted: false, proof: true, mismatch: null };
+    }
     if (res && res.ok === false) {
         if (isSubmit && res.acted === true) {
             return {
@@ -363,6 +381,34 @@ async function verifyAndActivateBoundTarget(pin, page, verifyTarget, action, pay
                     error: 'send_outcome_unknown',
                     actual_url: sanitizeDiagnosticUrl(typeof res.href === 'string' ? res.href : page?.url?.()),
                     reason: res.reason,
+                },
+            };
+        }
+        if (res.reason === 'conversation_rate_limit_modal') {
+            return {
+                acted: false,
+                mismatch: {
+                    ok: false,
+                    submitted: false,
+                    submission_attempted: false,
+                    retry_automatically: false,
+                    error: 'conversation_rate_limit_modal',
+                    reason: res.reason,
+                    actual_url: sanitizeDiagnosticUrl(typeof res.href === 'string' ? res.href : page?.url?.()),
+                },
+            };
+        }
+        if (res.reason === 'target_disabled' || res.reason === 'target_hidden') {
+            return {
+                acted: false,
+                mismatch: {
+                    ok: false,
+                    submitted: false,
+                    submission_attempted: false,
+                    retry_automatically: false,
+                    error: 'send_control_unavailable',
+                    reason: res.reason,
+                    actual_url: sanitizeDiagnosticUrl(typeof res.href === 'string' ? res.href : page?.url?.()),
                 },
             };
         }
@@ -616,13 +662,23 @@ export async function submitTurnOnce({
                             }
                             return { aborted: true, result: activation.mismatch };
                         }
+                        if (activation.acted) {
+                            attempted = true;
+                            onAttempt();
+                        }
+                        return { aborted: false, acted: activation.acted, proof: !!activation.proof };
+                    } : null,
+                    onBeforeClick: () => {
                         attempted = true;
                         onAttempt();
-                        return { aborted: false, acted: activation.acted };
-                    } : null,
+                    },
                     getTarget: () => pinnedButton?.target || null,
                 });
                 if (click && click.aborted) return click.result;
+                if (!attempted) {
+                    attempted = true;
+                    onAttempt();
+                }
                 return { ok: true, submitted: true, method: 'button', click };
             } finally {
                 if (pinnedButton) await pinnedButton.dispose();
@@ -655,10 +711,25 @@ export async function submitTurnOnce({
                     }
                     return activation.mismatch;
                 }
-                attempted = true;
-                onAttempt();
                 if (!activation.acted) {
+                    const postProofOverlay = await clearModal(page);
+                    if (postProofOverlay?.visible) {
+                        return {
+                            ok: false,
+                            submitted: false,
+                            submission_attempted: false,
+                            retry_automatically: false,
+                            error: 'conversation_rate_limit_modal',
+                        };
+                    }
+                    const postProofDrift = beforeSubmit();
+                    if (postProofDrift) return postProofDrift;
+                    attempted = true;
+                    onAttempt();
                     await pinnedComposer.target.press('Enter');
+                } else {
+                    attempted = true;
+                    onAttempt();
                 }
             } else {
                 attempted = true;

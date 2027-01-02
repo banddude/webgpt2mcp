@@ -799,22 +799,29 @@ export function createAdminRouter(context) {
                 return { visible, dismissed: !visible };
             };
 
-            const clickVerifiedChatGptControl = async (page, locator, { beforeActivate, activateTarget, getTarget } = {}) => {
+            const isConversationRateLimitModalVisible = async (page) => {
+                const modal = page?.locator?.('[data-testid="modal-conversation-history-rate-limit"]');
+                if (!modal || typeof modal.isVisible !== 'function') return false;
+                return !!(await modal.isVisible().catch(() => false));
+            };
+
+            const clickVerifiedChatGptControl = async (page, locator, { beforeActivate, activateTarget, getTarget, onBeforeClick } = {}) => {
+                const failOverlay = () => ({
+                    aborted: true,
+                    forced: false,
+                    overlay: 'conversation_history_rate_limit',
+                    result: {
+                        ok: false,
+                        submitted: false,
+                        submission_attempted: false,
+                        retry_automatically: false,
+                        error: 'conversation_rate_limit_modal',
+                        actual_url: sanitizeDiagnosticUrl(page?.url?.()),
+                    },
+                });
                 const overlay = await clearConversationRateLimitModal(page);
                 if (overlay?.visible) {
-                    return {
-                        aborted: true,
-                        forced: false,
-                        overlay: 'conversation_history_rate_limit',
-                        result: {
-                            ok: false,
-                            submitted: false,
-                            submission_attempted: false,
-                            retry_automatically: false,
-                            error: 'conversation_rate_limit_modal',
-                            actual_url: sanitizeDiagnosticUrl(page?.url?.()),
-                        },
-                    };
+                    return failOverlay();
                 }
                 if (beforeActivate) {
                     const abort = await beforeActivate({ deferAttempt: typeof activateTarget === 'function' });
@@ -841,7 +848,30 @@ export function createAdminRouter(context) {
                         },
                     };
                 }
-                await target.click({ timeout: 10000 });
+                if (await isConversationRateLimitModalVisible(page)) {
+                    return failOverlay();
+                }
+                if (typeof onBeforeClick === 'function') {
+                    onBeforeClick();
+                }
+                try {
+                    await target.click({ timeout: 10000 });
+                } catch {
+                    const overlayNow = await isConversationRateLimitModalVisible(page);
+                    return {
+                        aborted: true,
+                        forced: false,
+                        overlay: overlayNow ? 'conversation_history_rate_limit' : null,
+                        result: {
+                            ok: false,
+                            submitted: null,
+                            submission_attempted: true,
+                            retry_automatically: false,
+                            error: overlayNow ? 'conversation_rate_limit_modal' : 'send_outcome_unknown',
+                            actual_url: sanitizeDiagnosticUrl(page?.url?.()),
+                        },
+                    };
+                }
                 return { forced: false, overlay: null };
             };
 

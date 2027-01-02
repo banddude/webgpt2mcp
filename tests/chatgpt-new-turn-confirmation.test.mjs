@@ -752,8 +752,8 @@ test('same-document SPA route drift at action boundary fails closed on fill, cli
         const handle = {
             page: () => page,
             fill: async () => { throw new Error('must not call separate async ElementHandle.fill'); },
-            click: async () => { throw new Error('must not call separate async ElementHandle.click'); },
-            press: async () => { throw new Error('must not call separate async ElementHandle.press'); },
+            click: async () => { events.push('native:click'); },
+            press: async (key) => { events.push(`native:press:${key}`); },
             dispose: async () => { disposed++; },
             evaluate: async (fn, args) => {
                 evalCount++;
@@ -875,17 +875,22 @@ test('same-document SPA route drift at action boundary fails closed on fill, cli
             page: btnFx.page,
             verifyTarget: verifyConvA,
             findSendButton: async () => btnFx.locator,
-            clickControl: async (_p, _loc, { beforeActivate, activateTarget }) => {
-                const abort = await beforeActivate();
+            clickControl: async (_p, _loc, { beforeActivate, activateTarget, getTarget, onBeforeClick }) => {
+                const abort = await beforeActivate({ deferAttempt: true });
                 if (abort) return { aborted: true, result: abort };
-                return activateTarget();
+                const activation = await activateTarget();
+                if (activation?.aborted) return { aborted: true, result: activation.result };
+                if (onBeforeClick) onBeforeClick();
+                await getTarget().click({ timeout: 10000 });
+                return { forced: false, overlay: null };
             },
             clearModal: async () => ({ visible: false }),
             waitForComposer: async () => { throw new Error('unused'); },
         });
         assert.equal(btnRes.ok, true);
         assert.equal(btnRes.submitted, true);
-        assert.equal(btnFx.stats().domClicks, 1);
+        assert.equal(btnFx.stats().domClicks, 0);
+        assert.equal(btnFx.stats().events.includes('native:click'), true);
         assert.equal(btnFx.stats().disposed, 1);
 
         const kbFx = makeInertDocFixture({ tagName: 'DIV', isContentEditable: true, driftOnEvalCall: null });
@@ -900,8 +905,8 @@ test('same-document SPA route drift at action boundary fails closed on fill, cli
         assert.equal(kbRes.ok, true);
         assert.equal(kbRes.submitted, true);
         assert.equal(kbRes.method, 'keyboard');
-        assert.equal(kbFx.stats().events.includes('event:keydown:Enter'), true);
-        assert.equal(kbFx.stats().events.includes('event:keyup:Enter'), true);
+        assert.equal(kbFx.stats().events.includes('event:keydown:Enter'), false);
+        assert.equal(kbFx.stats().events.includes('native:press:Enter'), true);
         assert.equal(kbFx.stats().disposed, 1);
     }
 });
@@ -917,6 +922,7 @@ test('submitTurnOnce button path with cancelled: () => sendAttempted does not se
         const doc = { location: { href: urlA } };
         let evalCount = 0;
         let domClicks = 0;
+        let nativeClicks = 0;
         let disposed = 0;
         const el = {
             ownerDocument: doc,
@@ -927,7 +933,7 @@ test('submitTurnOnce button path with cancelled: () => sendAttempted does not se
         const page = { url: () => doc.location.href };
         const handle = {
             page: () => page,
-            click: async () => { throw new Error('must not call separate async click after atomic evaluate'); },
+            click: async () => { nativeClicks++; },
             dispose: async () => { disposed++; },
             evaluate: async (fn, args) => {
                 evalCount++;
@@ -945,7 +951,7 @@ test('submitTurnOnce button path with cancelled: () => sendAttempted does not se
             },
         };
         const locator = { page: () => page, elementHandle: async () => handle };
-        return { page, locator, stats: () => ({ domClicks, disposed }) };
+        return { page, locator, stats: () => ({ domClicks, nativeClicks, disposed }) };
     };
 
     const routesClickControl = async (p, loc, { beforeActivate, activateTarget, getTarget }) => {
@@ -983,7 +989,8 @@ test('submitTurnOnce button path with cancelled: () => sendAttempted does not se
         assert.equal(res.method, 'button');
         assert.equal(sendAttempted, true);
         assert.equal(attemptCount, 1);
-        assert.equal(fx.stats().domClicks, 1);
+        assert.equal(fx.stats().domClicks, 0);
+        assert.equal(fx.stats().nativeClicks, 1);
         assert.equal(fx.stats().disposed, 1);
     }
 
@@ -1145,6 +1152,8 @@ test('in-document press/fill recheck ownerDocument/URL/connection after focus an
             focus: async () => {},
             elementHandle: async () => handle,
         };
+        let nativePresses = 0;
+        handle.press = async () => { nativePresses++; };
         let attempted = 0;
         const res = await submitTurnOnce({
             page,
@@ -1155,13 +1164,10 @@ test('in-document press/fill recheck ownerDocument/URL/connection after focus an
             waitForComposer: async () => composer,
             onAttempt: () => { attempted++; },
         });
-        assert.deepEqual(events, ['keydown']);
-        assert.equal(res.ok, false);
-        assert.equal(res.submitted, null);
-        assert.equal(res.submission_attempted, true);
-        assert.equal(res.retry_automatically, false);
-        assert.equal(res.error, 'send_outcome_unknown');
-        assert.equal(res.actual_url, urlB);
+        assert.deepEqual(events, []);
+        assert.equal(nativePresses, 1);
+        assert.equal(res.ok, true);
+        assert.equal(res.submitted, true);
         assert.equal(attempted, 1);
     }
 

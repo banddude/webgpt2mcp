@@ -255,23 +255,32 @@ test('inert DOM fixture verifies synthetic (isTrusted: false) fill on textarea a
     }
 });
 
-test('inert DOM fixture verifies synthetic (isTrusted: false) click and Enter submission', async () => {
-    // Click path
+test('inert DOM fixture verifies proof-only bound check and ordinary native click/Enter submission (HOLD 8298873345)', async () => {
+    // Click path: evaluate proof only, zero synthetic el.click(), delegates to ordinary target.click()
     {
         const fix = createBrowserLikeFixture();
         const btn = fix.makeElement('BUTTON');
         const btnHandle = fix.makeHandle(btn, fix.page);
         let attempted = 0;
+        let nativeClicks = 0;
+        btnHandle.elementHandle = async () => btnHandle;
+        btnHandle.click = async (opts) => {
+            assert.equal(opts?.force, undefined);
+            nativeClicks++;
+        };
         const result = await submitTurnOnce({
             page: fix.page,
             verifyTarget: verifyFixtureTarget,
             findSendButton: async () => btnHandle,
-            clickControl: async (_page, _loc, { beforeActivate, activateTarget }) => {
+            clickControl: async (_page, _loc, { beforeActivate, activateTarget, getTarget, onBeforeClick }) => {
                 const abort = await beforeActivate({ deferAttempt: true });
                 assert.equal(abort, null);
                 const res = await activateTarget();
-                assert.equal(res.acted, true);
+                assert.equal(res.acted, false);
+                assert.equal(res.proof, true);
                 assert.equal(res.aborted, false);
+                if (onBeforeClick) onBeforeClick();
+                await getTarget().click({ timeout: 10000 });
                 return { forced: false, overlay: null };
             },
             clearModal: async () => ({ visible: false }),
@@ -282,17 +291,19 @@ test('inert DOM fixture verifies synthetic (isTrusted: false) click and Enter su
         assert.equal(result.submitted, true);
         assert.equal(result.method, 'button');
         assert.equal(attempted, 1);
-        const clickEvt = fix.events.find(e => e.kind === 'event' && e.type === 'click');
-        assert.ok(clickEvt);
-        assert.equal(clickEvt.isTrusted, false);
+        assert.equal(nativeClicks, 1);
+        assert.equal(fix.events.some(e => e.kind === 'event' && e.type === 'click'), false);
     }
 
-    // Enter path
+    // Enter path: evaluate proof only, zero synthetic keydown/keyup, delegates to ordinary target.press('Enter')
     {
         const fix = createBrowserLikeFixture();
         const composer = fix.makeElement('TEXTAREA');
         const composerHandle = fix.makeHandle(composer, fix.page);
         let attempted = 0;
+        const nativePresses = [];
+        composerHandle.elementHandle = async () => composerHandle;
+        composerHandle.press = async (key) => { nativePresses.push(key); };
         const result = await submitTurnOnce({
             page: fix.page,
             verifyTarget: verifyFixtureTarget,
@@ -306,14 +317,9 @@ test('inert DOM fixture verifies synthetic (isTrusted: false) click and Enter su
         assert.equal(result.submitted, true);
         assert.equal(result.method, 'keyboard');
         assert.equal(attempted, 1);
-        const down = fix.events.find(e => e.kind === 'event' && e.type === 'keydown');
-        const up = fix.events.find(e => e.kind === 'event' && e.type === 'keyup');
-        assert.equal(down?.isTrusted, false);
-        assert.equal(down?.key, 'Enter');
-        assert.equal(down?.keyCode, 13);
-        assert.equal(up?.isTrusted, false);
-        assert.equal(up?.key, 'Enter');
-        assert.equal(up?.keyCode, 13);
+        assert.deepEqual(nativePresses, ['Enter']);
+        assert.equal(fix.events.some(e => e.kind === 'event' && e.type === 'keydown'), false);
+        assert.equal(fix.events.some(e => e.kind === 'event' && e.type === 'keyup'), false);
     }
 
     // Route drift before synthetic Enter fails closed with query/hash stripped
@@ -431,4 +437,128 @@ test('HOLD 8298370969: clickVerifiedChatGptControl fails closed when provider bl
     assert.equal(beforeActivateCalls, 0);
     assert.equal(activateTargetCalls, 0);
     assert.equal(targetClickCalls.length, 0);
+});
+
+test('HOLD 8298873345: race overlay appearing immediately before activation fails closed with zero clicks', async () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const routesSrc = fs.readFileSync(path.join(repoRoot, 'src/server/api/admin/routes.js'), 'utf8');
+    const startIdx = routesSrc.indexOf('const clearConversationRateLimitModal = async (page) => {');
+    const endIdx = routesSrc.indexOf('const submitVerifiedChatGptTurn =', startIdx);
+    assert.ok(startIdx > 0 && endIdx > startIdx, 'helper block not found in routes.js');
+    const helperBlock = routesSrc.slice(startIdx, endIdx);
+    const factory = new Function(
+        'sanitizeDiagnosticUrl',
+        `${helperBlock}\nreturn { isConversationRateLimitModalVisible, clickVerifiedChatGptControl };`,
+    );
+    const { clickVerifiedChatGptControl } = factory(() => 'sanitized-fixture-url');
+
+    // Race 1: overlay hidden on initial clearConversationRateLimitModal check,
+    // then becomes visible immediately before native target.click().
+    let isVisibleCalls = 0;
+    let targetClicks = 0;
+    let onBeforeClickCalls = 0;
+    const racePage = {
+        url: () => 'sanitized-fixture-url',
+        keyboard: { press: async () => {} },
+        waitForTimeout: async () => {},
+        locator: () => ({
+            isVisible: async () => {
+                isVisibleCalls += 1;
+                return isVisibleCalls >= 2;
+            },
+            locator: () => ({ count: async () => 0 }),
+        }),
+    };
+    const raceTarget = { click: async () => { targetClicks += 1; } };
+    const raceRes = await clickVerifiedChatGptControl(racePage, raceTarget, {
+        beforeActivate: async () => null,
+        activateTarget: async () => ({ aborted: false, acted: false, proof: true }),
+        getTarget: () => raceTarget,
+        onBeforeClick: () => { onBeforeClickCalls += 1; },
+    });
+    assert.equal(raceRes.aborted, true);
+    assert.equal(raceRes.forced, false);
+    assert.equal(raceRes.overlay, 'conversation_history_rate_limit');
+    assert.equal(raceRes.result.error, 'conversation_rate_limit_modal');
+    assert.equal(raceRes.result.submitted, false);
+    assert.equal(raceRes.result.submission_attempted, false);
+    assert.equal(raceRes.result.retry_automatically, false);
+    assert.equal(targetClicks, 0);
+    assert.equal(onBeforeClickCalls, 0);
+
+    // Race 2: native target.click throws (unknown outcome) -> fail closed, no retry
+    let throwClicks = 0;
+    const throwPage = {
+        url: () => 'sanitized-fixture-url',
+        keyboard: { press: async () => {} },
+        waitForTimeout: async () => {},
+        locator: () => ({
+            isVisible: async () => false,
+            locator: () => ({ count: async () => 0 }),
+        }),
+    };
+    const throwTarget = {
+        click: async (opts) => {
+            assert.equal(opts?.force, undefined);
+            throwClicks += 1;
+            throw new Error('native actionability timeout');
+        },
+    };
+    const throwRes = await clickVerifiedChatGptControl(throwPage, throwTarget, {
+        getTarget: () => throwTarget,
+    });
+    assert.equal(throwClicks, 1);
+    assert.equal(throwRes.aborted, true);
+    assert.equal(throwRes.result.ok, false);
+    assert.equal(throwRes.result.submitted, null);
+    assert.equal(throwRes.result.submission_attempted, true);
+    assert.equal(throwRes.result.retry_automatically, false);
+    assert.equal(throwRes.result.error, 'send_outcome_unknown');
+
+    // Race 3: submitTurnOnce in-document proof refuses blocking overlay, disabled, and hidden targets
+    for (const scenario of [
+        { name: 'overlay', overlayVisible: true, disabled: false, hidden: false, expectedError: 'conversation_rate_limit_modal' },
+        { name: 'disabled', overlayVisible: false, disabled: true, hidden: false, expectedError: 'send_control_unavailable' },
+        { name: 'hidden', overlayVisible: false, disabled: false, hidden: true, expectedError: 'send_control_unavailable' },
+    ]) {
+        const fix = createBrowserLikeFixture();
+        fix.doc.querySelector = (sel) => {
+            if (sel === '[data-testid="modal-conversation-history-rate-limit"]' && scenario.overlayVisible) {
+                return { hidden: false, getAttribute: () => null, getBoundingClientRect: () => ({ width: 400, height: 200 }) };
+            }
+            return null;
+        };
+        const btn = fix.makeElement('BUTTON');
+        btn.disabled = scenario.disabled;
+        btn.hidden = scenario.hidden;
+        const btnHandle = fix.makeHandle(btn, fix.page);
+        let nativeClicks = 0;
+        btnHandle.click = async () => { nativeClicks += 1; };
+        let attempted = 0;
+        const res = await submitTurnOnce({
+            page: fix.page,
+            verifyTarget: verifyFixtureTarget,
+            findSendButton: async () => btnHandle,
+            clickControl: async (_p, _loc, { beforeActivate, activateTarget, getTarget, onBeforeClick }) => {
+                const abort = await beforeActivate({ deferAttempt: true });
+                if (abort) return { aborted: true, result: abort };
+                const activation = await activateTarget();
+                if (activation?.aborted) return { aborted: true, result: activation.result };
+                if (onBeforeClick) onBeforeClick();
+                await getTarget().click({ timeout: 10000 });
+                return { forced: false, overlay: null };
+            },
+            clearModal: async () => ({ visible: false }),
+            waitForComposer: async () => { throw new Error('unused'); },
+            onAttempt: () => { attempted += 1; },
+        });
+        assert.equal(res.ok, false, scenario.name);
+        assert.equal(res.submitted, false, scenario.name);
+        assert.equal(res.submission_attempted, false, scenario.name);
+        assert.equal(res.retry_automatically, false, scenario.name);
+        assert.equal(res.error, scenario.expectedError, scenario.name);
+        assert.equal(nativeClicks, 0, scenario.name);
+        assert.equal(attempted, 0, scenario.name);
+        assert.equal(fix.events.some(e => e.kind === 'event' && e.type === 'click'), false, scenario.name);
+    }
 });
