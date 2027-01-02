@@ -352,3 +352,83 @@ test('routes.js drops last_user_text and raw error messages on submit errors', (
     assert.doesNotMatch(routes, /error:\s*error\?\.message\s*\|\|\s*'new_conversation_submit_failed'/);
     assert.match(routes, /error:\s*'new_conversation_submit_failed',\s*detail:\s*classifySubmitErrorCode\(/);
 });
+
+test('HOLD 8298370969: clickVerifiedChatGptControl fails closed when provider blocking overlay remains', async () => {
+    const dir = path.dirname(fileURLToPath(import.meta.url));
+    const routes = fs.readFileSync(path.join(dir, '../src/server/api/admin/routes.js'), 'utf8');
+
+    // Static guards: no force-click fallback in overlay/control helpers, all stop callers abort.
+    const startIdx = routes.indexOf('const clearConversationRateLimitModal =');
+    const endIdx = routes.indexOf('const submitVerifiedChatGptTurn =');
+    assert.ok(startIdx > 0 && endIdx > startIdx, 'helpers should be present in routes.js');
+    const helperBlock = routes.slice(startIdx, endIdx);
+    assert.doesNotMatch(helperBlock, /force\s*:\s*true/);
+    assert.doesNotMatch(helperBlock, /forced\s*:\s*true/);
+    const abortChecks = routes.match(/if \(stopClick\?\.aborted\)/g) || [];
+    assert.equal(abortChecks.length, 3, 'all 3 stop-button callers must abort on stopClick?.aborted');
+
+    // Behavioral check on the exact helper source extracted from routes.js.
+    const factory = new Function(
+        'sanitizeDiagnosticUrl',
+        `${helperBlock}\nreturn { clearConversationRateLimitModal, clickVerifiedChatGptControl };`,
+    );
+    const { clearConversationRateLimitModal, clickVerifiedChatGptControl } = factory(
+        url => (url === 'fixture-canonical-url' ? 'sanitized-fixture-url' : null),
+    );
+
+    const modalClickOptions = [];
+    const targetClickCalls = [];
+    let beforeActivateCalls = 0;
+    let activateTargetCalls = 0;
+
+    const modalButton = {
+        getAttribute: async name => (name === 'aria-label' ? 'Close' : null),
+        innerText: async () => 'Close',
+        click: async opts => { modalClickOptions.push(opts || null); },
+    };
+    const blockingPage = {
+        url: () => 'fixture-canonical-url',
+        keyboard: { press: async () => {} },
+        waitForTimeout: async () => {},
+        locator: selector => {
+            if (selector === '[data-testid="modal-conversation-history-rate-limit"]') {
+                return {
+                    isVisible: async () => true,
+                    locator: () => ({
+                        count: async () => 1,
+                        nth: () => modalButton,
+                    }),
+                };
+            }
+            throw new Error(`unexpected selector: ${selector}`);
+        },
+    };
+    const target = {
+        click: async opts => { targetClickCalls.push(opts || null); },
+    };
+
+    const modalResult = await clearConversationRateLimitModal(blockingPage);
+    assert.deepEqual(modalResult, { visible: true, dismissed: false });
+    assert.equal(modalClickOptions.length, 1);
+    assert.equal(modalClickOptions[0]?.force, undefined);
+
+    const clickResult = await clickVerifiedChatGptControl(blockingPage, target, {
+        beforeActivate: async () => { beforeActivateCalls++; return null; },
+        activateTarget: async () => { activateTargetCalls++; return { aborted: false, acted: true }; },
+        getTarget: () => target,
+    });
+    assert.equal(clickResult.aborted, true);
+    assert.equal(clickResult.forced, false);
+    assert.equal(clickResult.overlay, 'conversation_history_rate_limit');
+    assert.deepEqual(clickResult.result, {
+        ok: false,
+        submitted: false,
+        submission_attempted: false,
+        retry_automatically: false,
+        error: 'conversation_rate_limit_modal',
+        actual_url: 'sanitized-fixture-url',
+    });
+    assert.equal(beforeActivateCalls, 0);
+    assert.equal(activateTargetCalls, 0);
+    assert.equal(targetClickCalls.length, 0);
+});

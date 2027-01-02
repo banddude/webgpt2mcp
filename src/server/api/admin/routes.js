@@ -766,8 +766,9 @@ export function createAdminRouter(context) {
             };
 
             // ChatGPT may show a conversation-history rate-limit modal over an otherwise
-            // valid live conversation. Try to dismiss it; if it cannot be dismissed, callers
-            // may force-click only a control they already verified is visible and enabled.
+            // valid live conversation. Try to dismiss it normally
+            // without force-clicking; if any blocking overlay remains visible, callers MUST
+            // fail closed and never activate controls synthetically or with a forced click.
             const clearConversationRateLimitModal = async (page) => {
                 const modal = page.locator('[data-testid="modal-conversation-history-rate-limit"]');
                 let visible = await modal.isVisible().catch(() => false);
@@ -788,7 +789,7 @@ export function createAdminRouter(context) {
                         await button.innerText().catch(() => ''),
                     ].filter(Boolean).join(' ').toLowerCase();
                     if (/close|dismiss|got it|okay|ok|cancel/.test(label)) {
-                        await button.click({ force: true, timeout: 5000 }).catch(() => {});
+                        await button.click({ timeout: 5000 }).catch(() => {});
                         await page.waitForTimeout(150).catch(() => {});
                         break;
                     }
@@ -800,6 +801,21 @@ export function createAdminRouter(context) {
 
             const clickVerifiedChatGptControl = async (page, locator, { beforeActivate, activateTarget, getTarget } = {}) => {
                 const overlay = await clearConversationRateLimitModal(page);
+                if (overlay?.visible) {
+                    return {
+                        aborted: true,
+                        forced: false,
+                        overlay: 'conversation_history_rate_limit',
+                        result: {
+                            ok: false,
+                            submitted: false,
+                            submission_attempted: false,
+                            retry_automatically: false,
+                            error: 'conversation_rate_limit_modal',
+                            actual_url: sanitizeDiagnosticUrl(page?.url?.()),
+                        },
+                    };
+                }
                 if (beforeActivate) {
                     const abort = await beforeActivate({ deferAttempt: typeof activateTarget === 'function' });
                     if (abort) return { aborted: true, result: abort };
@@ -808,9 +824,7 @@ export function createAdminRouter(context) {
                     const activation = await activateTarget();
                     if (activation?.aborted) return { aborted: true, result: activation.result };
                     if (activation?.acted) {
-                        return overlay.visible
-                            ? { forced: true, overlay: 'conversation_history_rate_limit' }
-                            : { forced: false, overlay: null };
+                        return { forced: false, overlay: null };
                     }
                 }
                 const target = typeof getTarget === 'function' ? getTarget() : locator;
@@ -826,10 +840,6 @@ export function createAdminRouter(context) {
                             actual_url: sanitizeDiagnosticUrl(page?.url?.()),
                         },
                     };
-                }
-                if (overlay.visible) {
-                    await target.click({ force: true, timeout: 5000 });
-                    return { forced: true, overlay: 'conversation_history_rate_limit' };
                 }
                 await target.click({ timeout: 10000 });
                 return { forced: false, overlay: null };
@@ -1330,7 +1340,11 @@ export function createAdminRouter(context) {
                         return;
                     }
 
-                    await clickVerifiedChatGptControl(page, page.locator(CHATGPT_STOP_BUTTON_SELECTOR).first());
+                    const stopClick = await clickVerifiedChatGptControl(page, page.locator(CHATGPT_STOP_BUTTON_SELECTOR).first());
+                    if (stopClick?.aborted) {
+                        sendJson(res, 409, { success: false, ...stopClick.result });
+                        return;
+                    }
                     const stopped = await waitForStoppedStream(page, convId);
                     if (!stopped.stopped) {
                         sendJson(res, 409, {
@@ -1418,6 +1432,10 @@ export function createAdminRouter(context) {
                 // without interrupting the generation the user is actually watching.
                 const stopButton = page.locator(CHATGPT_STOP_BUTTON_SELECTOR).first();
                 const stopClick = await clickVerifiedChatGptControl(page, stopButton);
+                if (stopClick?.aborted) {
+                    sendJson(res, 409, { success: false, active: true, ...stopClick.result });
+                    return;
+                }
                 const stopped = await waitForStoppedStream(page, convId);
                 if (!stopped.stopped) {
                     sendJson(res, 409, { success: false, active: true, error: 'stop_not_confirmed', stream_status_after_stop: stopped.state?.status || null, stop_ui: stopped.ui || null });
@@ -1570,7 +1588,11 @@ export function createAdminRouter(context) {
                                     return;
                                 }
                                 mode = 'interrupt';
-                                await clickVerifiedChatGptControl(page, page.locator(CHATGPT_STOP_BUTTON_SELECTOR).first());
+                                const stopClick = await clickVerifiedChatGptControl(page, page.locator(CHATGPT_STOP_BUTTON_SELECTOR).first());
+                                if (stopClick?.aborted) {
+                                    sendJson(res, 409, { success: false, submitted: false, detached: false, active_before: true, ...stopClick.result });
+                                    return;
+                                }
                                 const stopped = await waitForStoppedStream(page, convId);
                                 if (!stopped.stopped) {
                                     sendJson(res, 409, {

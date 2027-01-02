@@ -504,7 +504,8 @@ test('routes.js wires canonical HTTPS guards and beforeActivate target verificat
     // clickVerifiedChatGptControl calls beforeActivate and clicks the pinned handle from getTarget
     assert.match(routes, /const abort = await beforeActivate\(\{ deferAttempt: typeof activateTarget === 'function' \}\);\s*if \(abort\) return \{ aborted: true, result: abort \};/);
     assert.match(routes, /const target = typeof getTarget === 'function' \? getTarget\(\) : locator;/);
-    assert.match(routes, /await target\.click\(\{ force: true, timeout: 5000 \}\);/);
+    assert.doesNotMatch(routes, /force\s*:\s*true/);
+    assert.match(routes, /if \(overlay\?\.visible\) \{/);
     assert.match(routes, /await target\.click\(\{ timeout: 10000 \}\);/);
     assert.match(routes, /const afterModelTarget = verifyChatGptNewChatTarget\(page\);/);
     assert.match(routes, /const afterCountTarget = verifyChatGptNewChatTarget\(page\);/);
